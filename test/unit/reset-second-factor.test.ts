@@ -18,6 +18,7 @@ function errorBody(
 describe('classifyResetFailure', () => {
   it('验证码与 TOTP 错误分别落到对应输入', () => {
     expect(classifyResetFailure(errorBody('invalid_code'))).toEqual({ kind: 'code' })
+    expect(classifyResetFailure(errorBody('totp_required'))).toEqual({ kind: 'totp' })
     expect(classifyResetFailure(errorBody('totp_invalid'))).toEqual({ kind: 'totp' })
     expect(
       classifyResetFailure(

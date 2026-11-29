@@ -5,7 +5,7 @@ export default defineNuxtConfig({
 
   devtools: { enabled: false },
 
-  // 同源部署留空；前后端分离开发时用 NUXT_PUBLIC_API_BASE 指向后端来源
+  // 同源部署留空；前后端分离开发时用 NUXT_PUBLIC_API_BASE 指向 Tunnel 后端来源
   runtimeConfig: {
     public: {
       apiBase: '',

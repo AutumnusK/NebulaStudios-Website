@@ -55,6 +55,11 @@ cloudflared tunnel --url http://127.0.0.1:8080
 npm run dev
 ```
 
+`__Host-` cookie 是 `SameSite=Lax`。只把 API 放隧道、浏览器仍访问
+`http://127.0.0.1:3000` 时，跨站 fetch 不会带会话 cookie；前端也必须经同一 site
+（两个 `*.trycloudflare.com` 隧道，或同一隧道按 `/api` 分流），并把
+`NEBULA_CORS__ALLOWED_ORIGIN` 设为实际前端来源。
+
 社交登录按钮与 API client 共用该基地址；启用社交登录时
 `NEBULA_SOCIAL__BASE_URL` 仍须指向前端来源。
 

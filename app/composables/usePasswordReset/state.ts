@@ -94,7 +94,7 @@ export function usePasswordResetState() {
         email.value.trim(),
         code.value.trim(),
         password.value,
-        totpCode.value.trim() || undefined,
+        totpCode.value.trim().toUpperCase() || undefined,
       )
       if (result.kind === 'ok') completed.value = true
       else applyFailure(result.body)

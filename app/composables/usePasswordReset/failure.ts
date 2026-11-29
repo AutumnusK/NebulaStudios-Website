@@ -13,7 +13,7 @@ export type ResetFailure =
 /** 把服务端错误信封分类为表单错误落点。 */
 export function classifyResetFailure(body: ApiErrorBody | undefined): ResetFailure {
   if (body?.code === 'invalid_code') return { kind: 'code' }
-  if (body?.code === 'totp_invalid') return { kind: 'totp' }
+  if (body?.code === 'totp_required' || body?.code === 'totp_invalid') return { kind: 'totp' }
   const issue = firstFieldError(body)
   if (issue?.field === 'totp_code') return { kind: 'totp' }
   if (issue?.field === 'email') return { kind: 'email' }

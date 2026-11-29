@@ -5,7 +5,8 @@ let client: ApiClient | undefined
 
 /**
  * 返回全站共享的 API client；同源部署 baseUrl 为空，前后端分离时由
- * `NUXT_PUBLIC_API_BASE` 指向后端来源（cookie 与 CSRF 回显由 client 内建）。
+ * `NUXT_PUBLIC_API_BASE` 指向 Cloudflare Tunnel 的后端来源（cookie 与 CSRF
+ * 回显由 client 内建；受限端点只认 Tunnel 注入的 `CF-Connecting-IP`）。
  */
 export function useApi(): ApiClient {
   if (!client) {

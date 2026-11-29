@@ -24,7 +24,8 @@ function readCookie(name: string): string | undefined {
 
 /**
  * Double Submit 回显：cookie 鉴权的写请求自动带 `X-CSRF-Token`（ADR-0005）。
- * 同源 `fetch` 默认会带 cookie；跨源开发时由调用方把 baseUrl 指向后端并确认 CORS。
+ * 同源 `fetch` 默认会带 cookie；跨源开发需保持同 site（`__Host-` + SameSite=Lax），
+ * 且不要伪造 `CF-Connecting-IP`，受限端点由 Cloudflare Tunnel 注入。
  */
 const csrf: Middleware = {
   onRequest({ request }) {

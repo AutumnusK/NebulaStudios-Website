@@ -99,7 +99,7 @@ useSeoMeta({ title: () => t('forgot.title') })
           autocomplete="one-time-code"
           :spellcheck="false"
           autocorrect="off"
-          autocapitalize="none"
+          autocapitalize="characters"
           :maxlength="10"
           :error="totpError"
           required
