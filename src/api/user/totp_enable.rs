@@ -106,7 +106,7 @@ pub async fn enable(
     };
 
     // 启用已撤销全部旧会话；为当前设备重签一对，避免用户当场掉线
-    let tokens = crate::api::auth::issue_session(&state, user.user_id, version).await?;
+    let tokens = crate::api::auth::session::issue_session(&state, user.user_id, version).await?;
 
     crate::api::record_audit(
         &state,

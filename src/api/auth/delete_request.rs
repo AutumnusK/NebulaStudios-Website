@@ -5,7 +5,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
-use super::issue_and_send_code;
+use super::codes;
 use crate::api::AppState;
 use crate::error::ApiError;
 use crate::extractors::{FirstPartyUser, PreferredLocale};
@@ -44,7 +44,12 @@ pub async fn delete_request(
         }
     }
 
-    issue_and_send_code(&state, &credentials.user, VerificationPurpose::DeleteAccount, locale.0)
-        .await?;
+    codes::issue_and_send_code(
+        &state,
+        &credentials.user,
+        VerificationPurpose::DeleteAccount,
+        locale.0,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

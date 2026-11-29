@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use super::{SessionTokens, issue_session};
+use super::session::{self, SessionTokens};
 use crate::api::{
     AppState, SOCIAL_STATE_COOKIE, clear_social_state_cookie, cookie_max_age, cookie_value,
     set_access_cookie, set_csrf_cookie, set_refresh_cookie, set_social_state_cookie,
@@ -225,8 +225,9 @@ async fn complete_login(
         });
     }
 
-    let tokens =
-        issue_session(state, binding.user_id, access.token_version).await.map_err(|err| {
+    let tokens = session::issue_session(state, binding.user_id, access.token_version)
+        .await
+        .map_err(|err| {
             tracing::error!(error = ?err, "签发社交会话失败");
             Failure::login("server_error")
         })?;

@@ -6,6 +6,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
+use super::codes;
 use crate::api::AppState;
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::JsonBody;
@@ -65,7 +66,7 @@ pub async fn verify(
         return Err(invalid);
     };
 
-    let verification_id = super::check_verification_code(
+    let verification_id = codes::check_verification_code(
         &state,
         &user.id,
         &user.email,

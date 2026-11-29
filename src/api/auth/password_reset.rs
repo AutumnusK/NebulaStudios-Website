@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use super::{hash_password_in_background, issue_and_send_code, password_problem};
+use super::{codes, password};
 use crate::api::{AppState, clear_session_cookies, send_security_notice};
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::{JsonBody, PreferredLocale};
@@ -93,7 +93,8 @@ pub async fn reset_request(
                 return Ok(StatusCode::NO_CONTENT.into_response());
             }
         }
-        issue_and_send_code(&state, &user, VerificationPurpose::PasswordReset, locale.0).await?;
+        codes::issue_and_send_code(&state, &user, VerificationPurpose::PasswordReset, locale.0)
+            .await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -133,7 +134,7 @@ pub async fn reset_confirm(
     if req.code.trim().is_empty() {
         issues.push(FieldInvalid { field: "code", code: "code_missing".to_owned() });
     }
-    if let Some(code) = password_problem(&req.new_password) {
+    if let Some(code) = password::password_problem(&req.new_password) {
         issues.push(FieldInvalid { field: "new_password", code: code.to_owned() });
     }
     if !issues.is_empty() {
@@ -146,7 +147,7 @@ pub async fn reset_confirm(
         return Err(invalid);
     };
 
-    let verification_id = super::check_verification_code(
+    let verification_id = codes::check_verification_code(
         &state,
         &user.id,
         &email,
@@ -209,7 +210,7 @@ pub async fn reset_confirm(
         return Err(invalid);
     }
 
-    let new_hash = hash_password_in_background(req.new_password.clone()).await?;
+    let new_hash = password::hash_password_in_background(req.new_password.clone()).await?;
     // 红线 #1：密码变更即全端下线；撤销与挑战作废同事务完成
     state
         .account_repo

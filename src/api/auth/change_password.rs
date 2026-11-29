@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use super::{hash_password_in_background, password_problem};
+use super::password;
 use crate::api::{
     AppState, PASSWORD_INPUT_LIMIT, clear_session_cookies, send_security_notice,
     verify_current_password,
@@ -49,7 +49,7 @@ pub async fn change_password(
         issues
             .push(FieldInvalid { field: "current_password", code: "password_invalid".to_owned() });
     }
-    if let Some(code) = password_problem(&req.new_password) {
+    if let Some(code) = password::password_problem(&req.new_password) {
         issues.push(FieldInvalid { field: "new_password", code: code.to_owned() });
     }
     if !issues.is_empty() {
@@ -59,7 +59,7 @@ pub async fn change_password(
     // 当前口令校验：与 TOTP 启用/关闭共用同一再认证助手
     verify_current_password(&state, &user.user_id, &req.current_password).await?;
 
-    let new_hash = hash_password_in_background(req.new_password.clone()).await?;
+    let new_hash = password::hash_password_in_background(req.new_password.clone()).await?;
     // 改密即全端下线（红线 #1）：换哈希、递增 token_version 并整族撤销、作废未消费的
     // TOTP 挑战，三者在同一事务内完成，不留「新口令已生效但旧会话仍可轮转」的中间态
     state

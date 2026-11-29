@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Deserialize;
 
-use super::{issue_session, session_response};
+use super::session;
 use crate::api::AppState;
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::JsonBody;
@@ -138,7 +138,7 @@ pub async fn login_totp(
         return Err(invalid);
     }
 
-    let tokens = issue_session(&state, challenge.user_id, access.token_version).await?;
+    let tokens = session::issue_session(&state, challenge.user_id, access.token_version).await?;
     let user = state
         .user_repo
         .find_by_id(&challenge.user_id)
@@ -155,5 +155,5 @@ pub async fn login_totp(
         Some(serde_json::json!({ "method": "totp" })),
     )
     .await;
-    Ok(session_response(StatusCode::OK, &state, &user.user, &tokens))
+    Ok(session::session_response(StatusCode::OK, &state, &user.user, &tokens))
 }

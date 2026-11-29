@@ -7,9 +7,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Deserialize;
 
-use super::{
-    issue_session, session_response, verify_login_password, verify_password_in_background,
-};
+use super::{password, session};
 use crate::api::{AppState, PASSWORD_INPUT_LIMIT};
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::JsonBody;
@@ -81,13 +79,13 @@ pub async fn login(
     let Some(credentials) = credentials else {
         // 时序对齐（v3 同款）：用户不存在也跑一次等价 argon2，耗时与密码错误不可区分
         let dummy = dummy_hash()?;
-        let _ = verify_password_in_background(dummy, req.password.clone()).await?;
+        let _ = password::verify_password_in_background(dummy, req.password.clone()).await?;
         return Err(ApiError::InvalidCredentials);
     };
 
     let user_id = credentials.user.id;
     let verified_hash = credentials.password_hash.clone();
-    match verify_login_password(credentials.password_hash, req.password.clone()).await? {
+    match password::verify_login_password(credentials.password_hash, req.password.clone()).await? {
         PasswordCheck::Mismatch => return Err(ApiError::InvalidCredentials),
         PasswordCheck::Current => {}
         PasswordCheck::Outdated(upgraded) => {
@@ -137,7 +135,7 @@ pub async fn login(
         return Err(ApiError::TotpRequired(challenge.as_str().to_owned()));
     }
 
-    let tokens = issue_session(&state, user.id, access.token_version).await?;
+    let tokens = session::issue_session(&state, user.id, access.token_version).await?;
     crate::api::record_audit(
         &state,
         user.id,
@@ -146,7 +144,7 @@ pub async fn login(
         Some(serde_json::json!({ "method": "password" })),
     )
     .await;
-    Ok(session_response(StatusCode::OK, &state, &user, &tokens))
+    Ok(session::session_response(StatusCode::OK, &state, &user, &tokens))
 }
 
 /// 哑哈希只用于对齐「用户不存在」路径的耗时；生成失败（OS 随机源故障）按 500，

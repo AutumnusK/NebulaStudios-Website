@@ -6,7 +6,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use super::check_verification_code;
+use super::codes;
 use crate::api::{AppState, clear_session_cookies};
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::{FirstPartyUser, JsonBody};
@@ -39,7 +39,7 @@ pub async fn delete_confirm(
         }]));
     }
 
-    let verification_id = check_verification_code(
+    let verification_id = codes::check_verification_code(
         &state,
         &user.user_id,
         &user.email,

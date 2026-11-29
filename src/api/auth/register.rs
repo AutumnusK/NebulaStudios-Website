@@ -56,9 +56,9 @@ impl RegisterRequest {
     }
 }
 
-/// 密码规则委托共享助手 [`super::password_problem`]（与改密一致）。
+/// 密码规则委托共享助手 [`super::password::password_problem`]（与改密一致）。
 fn validate_password_strength(password: &str) -> Result<(), ValidationError> {
-    match super::password_problem(password) {
+    match super::password::password_problem(password) {
         Some(code) => Err(ValidationError::new(code)),
         None => Ok(()),
     }
@@ -178,7 +178,7 @@ pub async fn register(
             )
             .await;
             // 注册即发首封验证邮件；发送失败可经重发端点补发
-            super::issue_and_send_code(
+            super::codes::issue_and_send_code(
                 &state,
                 &user,
                 crate::model::verification::VerificationPurpose::VerifyEmail,

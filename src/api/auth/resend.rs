@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
-use super::issue_and_send_code;
+use super::codes;
 use crate::api::AppState;
 use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::{JsonBody, PreferredLocale};
@@ -75,7 +75,8 @@ pub async fn resend(
                 return Ok(StatusCode::NO_CONTENT.into_response());
             }
         }
-        issue_and_send_code(&state, &user, VerificationPurpose::VerifyEmail, locale.0).await?;
+        codes::issue_and_send_code(&state, &user, VerificationPurpose::VerifyEmail, locale.0)
+            .await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
