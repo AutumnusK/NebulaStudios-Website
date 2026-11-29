@@ -17,9 +17,10 @@ fn post_register(body: &str) -> Request<Body> {
         .header("content-type", "application/json")
         .body(Body::from(body.to_owned()))
         .unwrap();
-    // 注册路由挂了 IP 限额层，缺 ConnectInfo 会 500（同 tests/common 的注入理由）
+    // 注册路由挂了限额层，限额键只认 CF-Connecting-IP；缺头会失败关闭
     let addr: std::net::SocketAddr = "127.0.0.1:40000".parse().unwrap();
     request.extensions_mut().insert(axum::extract::ConnectInfo(addr));
+    request.headers_mut().insert("cf-connecting-ip", "127.0.0.1".parse().unwrap());
     request
 }
 

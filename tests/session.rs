@@ -55,20 +55,21 @@ async fn login_returns_user_and_sets_split_cookies() {
 
     assert_eq!(response.status(), StatusCode::OK);
     // 头先读（Response 不可 Clone，消费 body 前取 Set-Cookie）
-    let access = set_cookie_of(&response, "nebula_access").expect("必须下发 access cookie");
-    let refresh = set_cookie_of(&response, "nebula_refresh").expect("必须下发 refresh cookie");
-    let csrf = set_cookie_of(&response, "nebula_csrf").expect("必须下发 csrf cookie");
-    let raw_access = raw_set_cookie(&response, "nebula_access");
+    let access = set_cookie_of(&response, "__Host-nebula_access").expect("必须下发 access cookie");
+    let refresh =
+        set_cookie_of(&response, "__Host-nebula_refresh").expect("必须下发 refresh cookie");
+    let csrf = set_cookie_of(&response, "__Host-nebula_csrf").expect("必须下发 csrf cookie");
+    let raw_access = raw_set_cookie(&response, "__Host-nebula_access");
     assert!(raw_access.contains("Path=/"), "access 应全站路径: {raw_access}");
-    let raw_refresh = raw_set_cookie(&response, "nebula_refresh");
-    assert!(raw_refresh.contains("Path=/api/auth"), "refresh 应收窄路径: {raw_refresh}");
+    let raw_refresh = raw_set_cookie(&response, "__Host-nebula_refresh");
+    assert!(raw_refresh.contains("Path=/"), "refresh 应收窄路径: {raw_refresh}");
     for raw in [&raw_access, &raw_refresh] {
         assert!(raw.contains("HttpOnly"));
         assert!(raw.contains("Secure"));
         assert!(raw.contains("SameSite=Lax"));
     }
     // csrf cookie 非 HttpOnly（SPA 读取回显，ADR-0005）
-    let raw_csrf = raw_set_cookie(&response, "nebula_csrf");
+    let raw_csrf = raw_set_cookie(&response, "__Host-nebula_csrf");
     assert!(raw_csrf.contains("Secure"));
     assert!(!raw_csrf.contains("HttpOnly"), "csrf 不可 HttpOnly: {raw_csrf}");
     // access 是 JWT（三段式），refresh 与 csrf 是 64 位十六进制
@@ -89,7 +90,7 @@ async fn login_accepts_username_identifier() {
     let response = login(&app, USERNAME, PASSWORD).await;
 
     assert_eq!(response.status(), StatusCode::OK);
-    assert!(set_cookie_of(&response, "nebula_access").is_some());
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_some());
 }
 
 #[tokio::test]
@@ -176,9 +177,10 @@ async fn refresh_rotates_and_sets_new_cookies() {
     let response = refresh_with_csrf(&app, &session).await;
 
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
-    let new_access = set_cookie_of(&response, "nebula_access").expect("续发 access");
-    let new_refresh = set_cookie_of(&response, "nebula_refresh").expect("轮转出新的 refresh");
-    let new_csrf = set_cookie_of(&response, "nebula_csrf").expect("轮转出新的 csrf");
+    let new_access = set_cookie_of(&response, "__Host-nebula_access").expect("续发 access");
+    let new_refresh =
+        set_cookie_of(&response, "__Host-nebula_refresh").expect("轮转出新的 refresh");
+    let new_csrf = set_cookie_of(&response, "__Host-nebula_csrf").expect("轮转出新的 csrf");
     assert_ne!(new_refresh, session.refresh);
     assert_ne!(new_csrf, session.csrf);
     assert_eq!(new_access.split('.').count(), 3);
@@ -194,9 +196,9 @@ async fn refresh_replay_is_detected_and_revokes_family() {
     let second_response = refresh_with_csrf(&app, &session).await;
     assert_eq!(second_response.status(), StatusCode::NO_CONTENT);
     let second = Session {
-        access: set_cookie_of(&second_response, "nebula_access").unwrap(),
-        refresh: set_cookie_of(&second_response, "nebula_refresh").unwrap(),
-        csrf: set_cookie_of(&second_response, "nebula_csrf").unwrap(),
+        access: set_cookie_of(&second_response, "__Host-nebula_access").unwrap(),
+        refresh: set_cookie_of(&second_response, "__Host-nebula_refresh").unwrap(),
+        csrf: set_cookie_of(&second_response, "__Host-nebula_csrf").unwrap(),
     };
 
     // 重放第一代：门禁配对有效（旧 cookie 自带旧 csrf），重放判定在其后
@@ -211,7 +213,7 @@ async fn refresh_replay_is_detected_and_revokes_family() {
         .await;
     assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
     // 头先读（body 消费后 Response 不可再用）
-    let cleared = raw_set_cookie(&replay, "nebula_refresh");
+    let cleared = raw_set_cookie(&replay, "__Host-nebula_refresh");
     assert!(cleared.contains("Max-Age=0"), "401 应附带清 cookie: {cleared}");
     assert!(body_text(replay).await.contains("refresh_reused"));
 
@@ -239,7 +241,7 @@ async fn refresh_without_cookie_is_401() {
         .await;
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    let cleared = raw_set_cookie(&response, "nebula_access");
+    let cleared = raw_set_cookie(&response, "__Host-nebula_access");
     assert!(cleared.contains("Max-Age=0"), "401 应附带清 cookie: {cleared}");
     assert!(body_text(response).await.contains("refresh_invalid"));
 }
@@ -366,7 +368,7 @@ async fn logout_revokes_all_sessions() {
         .await;
 
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
-    let cleared = raw_set_cookie(&response, "nebula_access");
+    let cleared = raw_set_cookie(&response, "__Host-nebula_access");
     assert!(cleared.contains("Max-Age=0"), "登出须清 cookie: {cleared}");
 
     // 两个家族都被撤销——不只是当前会话

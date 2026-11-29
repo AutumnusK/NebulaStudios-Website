@@ -191,5 +191,5 @@ async fn used_code_cannot_reset_twice() {
     assert_eq!(replay.status(), StatusCode::UNAUTHORIZED);
     let fresh = confirm_reset_from(&app, "10.9.9.2", &second_code, "Another!Passw0rd-2026").await;
     assert_eq!(fresh.status(), StatusCode::NO_CONTENT);
-    let _ = raw_set_cookie(&fresh, "nebula_access");
+    let _ = raw_set_cookie(&fresh, "__Host-nebula_access");
 }

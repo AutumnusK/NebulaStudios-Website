@@ -226,7 +226,7 @@ fn is_write_method(method: &Method) -> bool {
     matches!(*method, Method::POST | Method::PUT | Method::PATCH | Method::DELETE)
 }
 
-/// 校验 `X-CSRF-Token` 头与 `nebula_csrf` cookie 恒定时间相等。
+/// 校验 `X-CSRF-Token` 头与 `__Host-nebula_csrf` cookie 恒定时间相等。
 fn verify_csrf(parts: &Parts) -> Result<(), ApiError> {
     let cookie = cookie_value(&parts.headers, CSRF_COOKIE).ok_or(ApiError::CsrfInvalid)?;
     let header = parts

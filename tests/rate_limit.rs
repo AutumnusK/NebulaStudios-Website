@@ -3,8 +3,11 @@
 
 mod common;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::http::{Request, StatusCode};
 use common::OneshotPost;
+use tower::ServiceExt;
 
 const EMAIL: &str = "nova@nebula.st";
 const USERNAME: &str = "nova";
@@ -38,6 +41,24 @@ async fn login_burst_exhausts_into_enveloped_429() {
     let retry_after =
         json["details"]["retry_after"].as_u64().expect("details.retry_after 必须是数字");
     assert!(retry_after >= 1, "retry_after 至少 1 秒: {retry_after}");
+}
+
+#[tokio::test]
+async fn missing_cf_connecting_ip_fails_closed() {
+    let (app, _state, _clock, _mailbox, _dir) = common::app().await;
+    let body = r#"{"identifier":"ghost@nebula.st","password":"Wrong!Passw0rd-2026"}"#;
+
+    // 有对端地址但缺 Cloudflare 注入头：不得回落对端 IP，直接失败关闭
+    let mut request = Request::post("/api/auth/login")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .expect("请求必须可构造");
+    let addr: std::net::SocketAddr = "127.0.0.1:40000".parse().expect("测试地址必须合法");
+    request.extensions_mut().insert(ConnectInfo(addr));
+
+    let response = app.oneshot(request).await.expect("oneshot 必须成功");
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body_text(response).await.contains("internal_error"));
 }
 
 #[tokio::test]

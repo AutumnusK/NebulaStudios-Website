@@ -1218,7 +1218,8 @@ impl crate::storage::OAuthRepo for SqliteOAuthRepo {
                 .bind(client_id)
                 .fetch_optional(&self.pool)
                 .await?;
-        Ok(row.flatten())
+        // 空串表示公共客户端：没有可校验的 secret，token 端点按 PKCE 公共客户端处理
+        Ok(row.flatten().filter(|hash| !hash.is_empty()))
     }
 
     async fn upsert_client(

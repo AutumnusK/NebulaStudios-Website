@@ -44,12 +44,15 @@ siteverify）、
 `npm run codegen:api` 生成 `packages/api-client/openapi.json` 与 `src/schema.d.ts`。
 生成物入库，端点或 DTO 改动后重跑。
 
-`useApi()` 返回共享 client：写请求自动回显 `nebula_csrf`，并固定
-`credentials: 'include'`。同源部署时 `NUXT_PUBLIC_API_BASE` 留空；前后端分离开发时：
+`useApi()` 返回共享 client：写请求自动回显 `__Host-nebula_csrf`，并固定
+`credentials: 'include'`。同源部署时 `NUXT_PUBLIC_API_BASE` 留空；前后端分离开发时
+也必须经 Cloudflare Tunnel，受限端点只认 `CF-Connecting-IP`，直连后端会 500：
 
 ```bash
 NEBULA_CORS__ALLOWED_ORIGIN=http://127.0.0.1:3000 cargo run
-NUXT_PUBLIC_API_BASE=http://127.0.0.1:8080 npm run dev
+cloudflared tunnel --url http://127.0.0.1:8080
+# 把 NUXT_PUBLIC_API_BASE 指向 cloudflared 输出的 https 地址
+npm run dev
 ```
 
 社交登录按钮与 API client 共用该基地址；启用社交登录时
@@ -58,7 +61,8 @@ NUXT_PUBLIC_API_BASE=http://127.0.0.1:8080 npm run dev
 ## OAuth Provider 客户端
 
 `NEBULA_OAUTH__CLIENTS_FILE` 指向一个 TOML 文件；启动时按 `client_id` upsert，
-`secret` 以 Argon2 哈希入库，明文不落库。
+`secret` 以 Argon2 哈希入库，明文不落库。省略 `secret`（或留空）表示公共客户端：
+token 端点只接受 `client_id`，授权码兑换强制 PKCE S256。
 
 ```toml
 [[clients]]
@@ -67,13 +71,19 @@ name = "Example App"
 redirect_uri = "https://app.example.com/callback"
 secret = "change-me"
 enabled = true
+
+[[clients]]
+client_id = "spa-example"
+name = "Public SPA"
+redirect_uri = "https://spa.example.com/callback"
+# 无 secret：公共客户端，只依赖 PKCE
 ```
 
 ## 头像
 
 `POST /api/user/avatar` 接收 multipart 字段 `avatar`：原始文件上限 5 MiB、单边不超过
 4096 像素，按内容解码后居中裁剪缩放为 512×512 WebP，写入 `NEBULA_AVATAR__DIR`。
-`GET /api/users/{user_id}/avatar?v=N` 公开读取，`v` 只作缓存键；资料端点在
+`GET /api/users/{user_id}/avatar?v=N` 公开读取，`v` 选择对应上传版本；资料端点在
 `avatar_url` 返回该地址。注销账户时头像文件一并删除。
 
 ## 资料修改
@@ -129,6 +139,14 @@ path = "/policies/privacy/2026-11-01/en"
 - `GET /api/user/consents`：已同意记录与当前待同意版本。
 - `POST /api/user/consents`：提交 `{"policy":"privacy","version":"2026-11-01"}`；
   只接受当前生效版本，重复同意幂等，返回 204。
+
+## 部署边界
+
+服务只经 Cloudflare Tunnel 暴露。限流键只读取 Cloudflare 注入的 `CF-Connecting-IP`：
+缺失或非法时按 500 失败关闭，不回落对端 IP，也不读取 `X-Forwarded-For`。
+会话 cookie 使用 `__Host-` 前缀（`__Host-nebula_access` / `__Host-nebula_refresh` /
+`__Host-nebula_csrf`），要求 `Secure`、`Path=/` 且无 `Domain`。
+`GET /metrics` 匿名可读，生产侧应通过 Cloudflare Access 或 WAF 规则限制访问。
 
 ## 人机验证
 
@@ -189,7 +207,7 @@ TOTP 密钥以 AES-256-GCM 密文存储，密钥由 `NEBULA_CRYPTO__TOTP_SECRET_
 
 | 状态 | 位置 | 重启后果 |
 |---|---|---|
-| 登录/注册限流桶（按对端 IP 的 GCRA） | `tower_governor` 内存 | 限额窗口重置，攻击者最多获得一个突发额度 |
+| 登录/注册限流桶（按 `CF-Connecting-IP` 的 GCRA） | `tower_governor` 内存 | 限额窗口重置，攻击者最多获得一个突发额度 |
 | 登录时序对齐用的哑 Argon2 哈希 | 进程静态量 | 无影响（常量） |
 | Prometheus 指标（请求、限流、重放、清理计数） | `metrics-exporter-prometheus` 内存 | 指标窗口重置；不影响业务数据 |
 | 配置化管理员邮箱集合 | 启动时解析的内存 `HashSet` | 需重启加载新配置 |

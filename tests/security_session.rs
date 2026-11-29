@@ -285,7 +285,7 @@ async fn sec_session_05_alg_none_is_rejected() {
         StatusCode::UNAUTHORIZED,
         "alg=none 令牌不得作为 Bearer 使用"
     );
-    let cookie = format!("nebula_access={token}");
+    let cookie = format!("__Host-nebula_access={token}");
     assert_eq!(
         get_profile(&app, &cookie).await.status(),
         StatusCode::UNAUTHORIZED,
@@ -372,7 +372,7 @@ async fn sec_session_10_refresh_plaintext_is_not_an_access_token() {
     register_user(&app, EMAIL, USERNAME, PASSWORD).await;
     let session = login_session(&app).await;
 
-    let cookie = format!("nebula_access={}", session.refresh);
+    let cookie = format!("__Host-nebula_access={}", session.refresh);
     assert_eq!(
         get_profile(&app, &cookie).await.status(),
         StatusCode::UNAUTHORIZED,
@@ -392,11 +392,11 @@ async fn sec_session_11_duplicate_csrf_cookie_is_rejected() {
     register_user(&app, EMAIL, USERNAME, PASSWORD).await;
     let session = login_session(&app).await;
 
-    // 同站子域可注入 `Domain=<父域>; Path=/` 的 nebula_csrf；浏览器按创建时间
+    // 同站子域可注入 `Domain=<父域>; Path=/` 的 __Host-nebula_csrf；浏览器按创建时间
     // 先发注入值、后发真实值，服务端取第一个即采用攻击者已知的值。
     let attacker_csrf = "a".repeat(64);
     let cookie = format!(
-        "nebula_access={}; nebula_csrf={attacker_csrf}; nebula_csrf={}",
+        "__Host-nebula_access={}; __Host-nebula_csrf={attacker_csrf}; __Host-nebula_csrf={}",
         session.access, session.csrf
     );
     let response =
@@ -424,9 +424,9 @@ async fn sec_session_12_session_responses_are_not_cacheable() {
         .await;
     assert_eq!(login.status(), StatusCode::OK);
     let session = Session {
-        access: set_cookie_of(&login, "nebula_access").expect("必须下发 access"),
-        refresh: set_cookie_of(&login, "nebula_refresh").expect("必须下发 refresh"),
-        csrf: set_cookie_of(&login, "nebula_csrf").expect("必须下发 csrf"),
+        access: set_cookie_of(&login, "__Host-nebula_access").expect("必须下发 access"),
+        refresh: set_cookie_of(&login, "__Host-nebula_refresh").expect("必须下发 refresh"),
+        csrf: set_cookie_of(&login, "__Host-nebula_csrf").expect("必须下发 csrf"),
     };
     assert_eq!(
         cache_control(&login).as_deref(),
@@ -464,7 +464,7 @@ async fn sec_session_13_form_content_type_cannot_log_in_victim() {
         response.status()
     );
     assert!(
-        set_cookie_of(&response, "nebula_access").is_none(),
+        set_cookie_of(&response, "__Host-nebula_access").is_none(),
         "跨站表单不得让受害者浏览器持有攻击者的会话"
     );
 }
@@ -537,10 +537,10 @@ async fn sec_session_14_social_callback_requires_browser_bound_state() {
         )
         .await;
     assert_eq!(victim.status(), StatusCode::FOUND);
-    let issued = set_cookie_of(&victim, "nebula_access");
+    let issued = set_cookie_of(&victim, "__Host-nebula_access");
     let mut observed = "未签发会话".to_owned();
     if let Some(token) = &issued {
-        let profile = get_profile(&app, &format!("nebula_access={token}")).await;
+        let profile = get_profile(&app, &format!("__Host-nebula_access={token}")).await;
         observed = format!("回调签发了会话并把受害者置入该账户: {}", body_text(profile).await);
     }
     assert!(
@@ -615,8 +615,8 @@ async fn sec_session_17_concurrent_logout_and_refresh_leave_no_live_session() {
     let refreshed = tokio::spawn(async move {
         let response = refresh(&refresh_app, &refresh_token, &refresh_csrf).await;
         let status = response.status();
-        let access = set_cookie_of(&response, "nebula_access");
-        let rotated = set_cookie_of(&response, "nebula_refresh");
+        let access = set_cookie_of(&response, "__Host-nebula_access");
+        let rotated = set_cookie_of(&response, "__Host-nebula_refresh");
         (status, access, rotated)
     });
     let logged_out = tokio::spawn(async move {
@@ -663,7 +663,8 @@ async fn sec_session_18_duplicate_access_cookie_is_rejected() {
     register_user(&app, "attacker@nebula.st", "attacker", NEW_PASSWORD).await;
     let attacker = common::login_as(&app, "attacker@nebula.st", NEW_PASSWORD).await;
 
-    let cookie = format!("nebula_access={}; nebula_access={}", attacker.access, victim.access);
+    let cookie =
+        format!("__Host-nebula_access={}; __Host-nebula_access={}", attacker.access, victim.access);
     let response = get_profile(&app, &cookie).await;
     let status = response.status();
     let observed = body_text(response).await;

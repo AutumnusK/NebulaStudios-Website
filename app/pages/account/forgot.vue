@@ -12,12 +12,15 @@ const {
   email,
   emailError,
   formError,
+  needsTotp,
   password,
   passwordError,
   pending,
   step,
   submitEmail,
   submitReset,
+  totpCode,
+  totpError,
 } = usePasswordReset()
 const { enabled, reset, siteKey, token, version } = useTurnstile()
 
@@ -88,6 +91,20 @@ useSeoMeta({ title: () => t('forgot.title') })
           :error="codeError"
           required
         />
+        <BaseField
+          v-if="needsTotp"
+          v-model="totpCode"
+          :label="t('totp.code')"
+          name="totp-code"
+          autocomplete="one-time-code"
+          :spellcheck="false"
+          autocorrect="off"
+          autocapitalize="none"
+          :maxlength="10"
+          :error="totpError"
+          required
+        />
+        <p v-if="needsTotp" class="hint">{{ t('forgot.totpHint') }}</p>
         <BaseField
           v-model="password"
           :label="t('forgot.newPassword')"

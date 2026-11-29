@@ -48,6 +48,22 @@ async fn seed_client(
     pool.close().await;
 }
 
+/// 直插一个公共客户端（无 secret，仅 PKCE）。
+async fn seed_public_client(dir: &std::path::Path, id: &str, redirect_uri: &str) {
+    let pool = nebula_server::storage::sqlite::connect_pool(&dir.join("users.db"))
+        .await
+        .expect("测试库必须可打开");
+    sqlx::query("INSERT INTO oauth_clients (id, name, secret_hash, redirect_uri, enabled, created_at) VALUES (?1, ?2, NULL, ?3, 1, ?4)")
+        .bind(id)
+        .bind("Public App")
+        .bind(redirect_uri)
+        .bind("2026-10-26T00:00:00+00:00")
+        .execute(&pool)
+        .await
+        .expect("公共客户端必须可插入");
+    pool.close().await;
+}
+
 /// 走 consent → 授权码 → token 兑换，返回 RFC 成功响应。
 async fn exchange_authorization_code(
     app: &axum::Router,
@@ -156,6 +172,25 @@ async fn full_authorization_code_flow() {
         json["refresh_token"].as_str().unwrap()
     );
     let rotated = app.clone().oneshot_post_form("/api/oauth/token", &refresh_form).await;
+    assert_eq!(rotated.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn public_client_exchanges_code_without_secret() {
+    let (app, _state, _clock, _mailbox, dir) = common::app().await;
+    seed_public_client(dir.path(), "public-client", REDIRECT).await;
+    let session = seeded_session(&app).await;
+
+    let json =
+        exchange_authorization_code(&app, &session, "public-client", "", REDIRECT, "profile").await;
+    let refresh = json["refresh_token"].as_str().expect("必须签发 refresh token");
+
+    // 公共客户端不得携带 secret；错误 secret 与机密客户端一样 401
+    let wrong = refresh_token(&app, refresh, "public-client", "unexpected-secret").await;
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+
+    // 无 secret 的 refresh 必须可用（PKCE 已保护授权码兑换）
+    let rotated = refresh_token(&app, refresh, "public-client", "").await;
     assert_eq!(rotated.status(), StatusCode::OK);
 }
 

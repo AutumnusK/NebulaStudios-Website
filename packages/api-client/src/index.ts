@@ -11,7 +11,7 @@ export type ApiErrorBody = components['schemas']['ErrorBody'] & {
   }
 }
 
-const CSRF_COOKIE = 'nebula_csrf'
+const CSRF_COOKIE = '__Host-nebula_csrf'
 const CSRF_HEADER = 'X-CSRF-Token'
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 

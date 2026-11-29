@@ -147,6 +147,7 @@
     "codeMissing": "请输入验证码",
     "passwordMissing": "请输入新密码",
     "invalidCode": "验证码错误或已失效",
+    "totpHint": "该账户已启用两步验证，请输入验证器动态码或恢复码",
     "doneTitle": "密码已重置",
     "doneHint": "全部会话已退出，请用新密码重新登录"
   },

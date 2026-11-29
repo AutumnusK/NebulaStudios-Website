@@ -34,7 +34,7 @@ const PASSWORD: &str = "Nebula!Passw0rd-2026";
 /// RFC 7636 附录 B 的 S256 challenge。
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-/// 构造请求；`peer` 为 `None` 时不注入限额键所需的 `ConnectInfo`。
+/// 构造请求；`peer` 同时作为 `CF-Connecting-IP`，为 `None` 时模拟缺失限额键。
 fn request(
     method: Method,
     uri: &str,
@@ -50,6 +50,9 @@ fn request(
     if let Some(peer) = peer {
         let addr: SocketAddr = format!("{peer}:40000").parse().expect("测试对端地址必须合法");
         request.extensions_mut().insert(ConnectInfo(addr));
+        request
+            .headers_mut()
+            .insert("cf-connecting-ip", peer.parse().expect("测试 CF IP 头必须合法"));
     }
     request
 }
@@ -138,8 +141,8 @@ async fn seed_oauth_client(state: &AppState, id: &str, redirect_uri: &str, secre
 // 限流与 DoS
 // ---------------------------------------------------------------------------
 
-/// 限额键取自对端 `ConnectInfo`：伪造 X-Forwarded-For / X-Real-IP / Forwarded
-/// 不得换到新桶。反向代价（部署在反代后所有客户端共用一个桶）另见报告。
+/// 限额键取自 `CF-Connecting-IP`：伪造 X-Forwarded-For / X-Real-IP / Forwarded
+/// 不得换到新桶。
 #[tokio::test]
 async fn sec_http_01_forwarded_headers_do_not_bypass_rate_limit() {
     let (app, _state, _clock, _mailbox, _dir) = common::app().await;
@@ -255,7 +258,7 @@ async fn sec_http_03_oauth_token_endpoint_is_rate_limited() {
     );
 }
 
-/// 限额键缺失（无 `ConnectInfo`）时必须失败关闭，而不是放行。
+/// 限额键缺失（无 `CF-Connecting-IP`）时必须失败关闭，而不是回落到对端 IP。
 #[tokio::test]
 async fn sec_http_05_missing_peer_info_fails_closed() {
     let (app, _state, _clock, _mailbox, _dir) = common::app().await;
@@ -996,5 +999,8 @@ async fn sec_http_26_cross_site_login_is_rejected() {
         StatusCode::UNSUPPORTED_MEDIA_TYPE,
         "text/plain 跨站表单必须被媒体类型门禁拒绝（登录 CSRF）"
     );
-    assert!(common::set_cookie_of(&response, "nebula_access").is_none(), "不得下发会话 cookie");
+    assert!(
+        common::set_cookie_of(&response, "__Host-nebula_access").is_none(),
+        "不得下发会话 cookie"
+    );
 }

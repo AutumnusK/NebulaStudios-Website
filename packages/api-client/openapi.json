@@ -263,8 +263,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "POST /api/auth/password/reset/confirm：验码并完成重置。\n「用户不存在」与「码错」同体 401（防枚举）。",
-        "description": "# Errors\n字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；内部故障 500。",
+        "summary": "POST /api/auth/password/reset/confirm：验码并完成重置。\n「用户不存在」与「码错」同体 401（防枚举）；启用 TOTP 的账户须同时通过第二因子。",
+        "description": "# Errors\n字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；\nTOTP 缺失 422 `totp_required`，TOTP 错误 401 `totp_invalid`；内部故障 500。",
         "operationId": "reset_confirm",
         "requestBody": {
           "content": {
@@ -291,7 +291,7 @@
             }
           },
           "401": {
-            "description": "验证码错误或已失效",
+            "description": "验证码或 TOTP 错误、已失效",
             "content": {
               "application/json": {
                 "schema": {
@@ -1005,6 +1005,13 @@
           "new_password": {
             "type": "string",
             "description": "新口令；强度规则与注册一致。"
+          },
+          "totp_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "动态码或恢复码；账户启用 TOTP 时必填。"
           }
         }
       },

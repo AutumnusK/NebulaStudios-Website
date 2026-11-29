@@ -156,7 +156,7 @@ async fn bound_identity_logs_in_with_session() {
     assert_eq!(response.status(), StatusCode::FOUND);
     let location = response.headers().get(header::LOCATION).unwrap().to_str().unwrap();
     assert!(location.ends_with("/account/login?social=ok"), "{location}");
-    assert!(set_cookie_of(&response, "nebula_access").is_some(), "登录必须下发会话");
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_some(), "登录必须下发会话");
     // PKCE：回调把落库的 verifier 回呈给 provider
     let seen = fixture.seen_verifier.lock().unwrap().clone();
     assert!(seen.as_deref().is_some_and(|v| v.len() == 43), "必须回呈 43 字符 verifier: {seen:?}");
@@ -190,7 +190,7 @@ async fn unbound_identity_is_rejected_without_account_creation() {
     assert_eq!(response.status(), StatusCode::FOUND);
     let location = response.headers().get(header::LOCATION).unwrap().to_str().unwrap();
     assert!(location.ends_with("/account/login?social_error=not_linked"), "{location}");
-    assert!(set_cookie_of(&response, "nebula_access").is_none(), "不得签发会话");
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_none(), "不得签发会话");
     // 不自动建号
     assert!(fixture.state.user_repo.find_by_email("stranger@nebula.st").await.unwrap().is_none());
 }
@@ -329,7 +329,7 @@ async fn link_callback_binds_identity_to_current_user() {
 
     let location = response.headers().get(header::LOCATION).unwrap().to_str().unwrap();
     assert!(location.ends_with("/account/settings?social=linked"), "{location}");
-    assert!(set_cookie_of(&response, "nebula_access").is_none(), "绑定不得签发会话");
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_none(), "绑定不得签发会话");
 
     let bound = fixture
         .state

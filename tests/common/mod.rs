@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::http::{Request, StatusCode, header::SET_COOKIE};
+use axum::http::{HeaderValue, Request, StatusCode, header::SET_COOKIE};
 use chrono::TimeDelta;
 use nebula_server::api::{self, AppState, JwtKeys, SessionPolicy};
 use nebula_server::avatar::AvatarStore;
@@ -244,13 +244,13 @@ pub fn set_cookie_of(response: &axum::response::Response, name: &str) -> Option<
 pub fn cookie_header(access: Option<&str>, refresh: Option<&str>, csrf: Option<&str>) -> String {
     let mut parts = Vec::new();
     if let Some(access) = access {
-        parts.push(format!("nebula_access={access}"));
+        parts.push(format!("__Host-nebula_access={access}"));
     }
     if let Some(refresh) = refresh {
-        parts.push(format!("nebula_refresh={refresh}"));
+        parts.push(format!("__Host-nebula_refresh={refresh}"));
     }
     if let Some(csrf) = csrf {
-        parts.push(format!("nebula_csrf={csrf}"));
+        parts.push(format!("__Host-nebula_csrf={csrf}"));
     }
     parts.join("; ")
 }
@@ -396,6 +396,9 @@ impl OneshotPost for axum::Router {
             .expect("请求构造必须成功");
         let addr: std::net::SocketAddr = format!("{ip}:44444").parse().expect("测试 IP 必须合法");
         request.extensions_mut().insert(axum::extract::ConnectInfo(addr));
+        request
+            .headers_mut()
+            .insert("cf-connecting-ip", ip.parse().expect("测试 CF IP 头必须合法"));
         self.oneshot(request).await.expect("oneshot 必须成功")
     }
 
@@ -508,6 +511,11 @@ impl OneshotPost for axum::Router {
 fn inject_connect_info(request: &mut Request<Body>) {
     let addr: std::net::SocketAddr = "127.0.0.1:40000".parse().expect("默认地址必须合法");
     request.extensions_mut().insert(axum::extract::ConnectInfo(addr));
+    // 限额键只认 Cloudflare Tunnel 注入的 CF-Connecting-IP；测试默认填本机地址
+    request
+        .headers_mut()
+        .entry("cf-connecting-ip")
+        .or_insert(HeaderValue::from_static("127.0.0.1"));
 }
 
 /// 登录后的整套会话凭据（三 cookie 明文值）。
@@ -531,9 +539,9 @@ pub async fn login_as(app: &axum::Router, identifier: &str, password: &str) -> S
     let response = app.clone().oneshot_post("/api/auth/login", &body).await;
     assert_eq!(response.status(), axum::http::StatusCode::OK, "登录助手必须成功");
     Session {
-        access: set_cookie_of(&response, "nebula_access").unwrap(),
-        refresh: set_cookie_of(&response, "nebula_refresh").unwrap(),
-        csrf: set_cookie_of(&response, "nebula_csrf").unwrap(),
+        access: set_cookie_of(&response, "__Host-nebula_access").unwrap(),
+        refresh: set_cookie_of(&response, "__Host-nebula_refresh").unwrap(),
+        csrf: set_cookie_of(&response, "__Host-nebula_csrf").unwrap(),
     }
 }
 

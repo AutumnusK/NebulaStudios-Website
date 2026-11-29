@@ -147,6 +147,7 @@
     "codeMissing": "Enter the code",
     "passwordMissing": "Enter a new password",
     "invalidCode": "The code is incorrect or expired",
+    "totpHint": "Two-factor authentication is enabled. Enter a code from your authenticator or a recovery code.",
     "doneTitle": "Password reset",
     "doneHint": "All sessions were signed out. Sign in with your new password."
   },

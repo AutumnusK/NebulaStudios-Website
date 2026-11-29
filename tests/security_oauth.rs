@@ -223,6 +223,7 @@ async fn exchange_from(
         .body(Body::from(form))
         .expect("请求必须可构造");
     request.extensions_mut().insert(ConnectInfo(addr));
+    request.headers_mut().insert("cf-connecting-ip", peer.parse().expect("测试 CF IP 头必须合法"));
     app.clone().oneshot(request).await.expect("oneshot 必须成功")
 }
 

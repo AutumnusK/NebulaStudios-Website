@@ -83,9 +83,9 @@ async fn enable_totp(
     assert_eq!(enable.status(), StatusCode::OK);
     // 启用会撤销全部旧会话并为当前设备重签；后续请求必须使用新 cookie
     let session = Session {
-        access: set_cookie_of(&enable, "nebula_access").expect("启用必须重签 access"),
-        refresh: set_cookie_of(&enable, "nebula_refresh").expect("启用必须重签 refresh"),
-        csrf: set_cookie_of(&enable, "nebula_csrf").expect("启用必须重签 csrf"),
+        access: set_cookie_of(&enable, "__Host-nebula_access").expect("启用必须重签 access"),
+        refresh: set_cookie_of(&enable, "__Host-nebula_refresh").expect("启用必须重签 refresh"),
+        csrf: set_cookie_of(&enable, "__Host-nebula_csrf").expect("启用必须重签 csrf"),
     };
     let enable_json: serde_json::Value =
         serde_json::from_str(&common::body_text(enable).await).unwrap();
@@ -320,8 +320,8 @@ async fn enabled_login_requires_second_factor_then_completes() {
         )
         .await;
     assert_eq!(done.status(), StatusCode::OK);
-    assert!(set_cookie_of(&done, "nebula_access").is_some());
-    assert!(set_cookie_of(&done, "nebula_refresh").is_some());
+    assert!(set_cookie_of(&done, "__Host-nebula_access").is_some());
+    assert!(set_cookie_of(&done, "__Host-nebula_refresh").is_some());
 }
 
 #[tokio::test]
@@ -374,7 +374,7 @@ async fn disable_with_password_and_code_revokes_sessions() {
         .await;
 
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
-    assert!(common::raw_set_cookie(&response, "nebula_access").contains("Max-Age=0"));
+    assert!(common::raw_set_cookie(&response, "__Host-nebula_access").contains("Max-Age=0"));
     // 红线 #6：降级认证强度须告知账户邮箱
     common::await_mail_subject(&mailbox, "两步验证已关闭").await;
 
@@ -444,4 +444,47 @@ async fn challenge_expires_after_five_minutes() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert!(body_text(response).await.contains("totp_invalid"));
+}
+
+#[tokio::test]
+async fn password_reset_requires_totp_when_enabled() {
+    let (app, state, _clock, mailbox, _dir) = common::app().await;
+    let (_session, _codes, secret) = enable_totp(&app, &state, &mailbox).await;
+
+    let request = app
+        .clone()
+        .oneshot_post("/api/auth/password/reset/request", &format!(r#"{{"email":"{EMAIL}"}}"#))
+        .await;
+    assert_eq!(request.status(), StatusCode::NO_CONTENT);
+    let reset_code = common::extract_code(&common::await_mail_subject(&mailbox, "密码重置").await);
+
+    let body =
+        format!(r#"{{"email":"{EMAIL}","code":"{reset_code}","new_password":"{NEW_PASSWORD}"}}"#);
+    let missing = app.clone().oneshot_post("/api/auth/password/reset/confirm", &body).await;
+    assert_eq!(missing.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body_text(missing).await.contains("totp_required"), "必须提示补充第二因子");
+
+    let wrong = format!(
+        r#"{{"email":"{EMAIL}","code":"{reset_code}","new_password":"{NEW_PASSWORD}","totp_code":"000000"}}"#
+    );
+    let rejected = app.clone().oneshot_post("/api/auth/password/reset/confirm", &wrong).await;
+    assert_eq!(rejected.status(), StatusCode::UNAUTHORIZED);
+    assert!(body_text(rejected).await.contains("totp_invalid"));
+
+    let good = format!(
+        r#"{{"email":"{EMAIL}","code":"{reset_code}","new_password":"{NEW_PASSWORD}","totp_code":"{}"}}"#,
+        totp_code_after_enable(&secret, state.clock.now())
+    );
+    let reset = app.clone().oneshot_post("/api/auth/password/reset/confirm", &good).await;
+    assert_eq!(reset.status(), StatusCode::NO_CONTENT, "邮箱码 + TOTP 必须完成重置");
+
+    let login = app
+        .clone()
+        .oneshot_post(
+            "/api/auth/login",
+            &format!(r#"{{"identifier":"{EMAIL}","password":"{NEW_PASSWORD}"}}"#),
+        )
+        .await;
+    assert_eq!(login.status(), StatusCode::UNAUTHORIZED);
+    assert!(body_text(login).await.contains("totp_required"), "新口令必须生效且 TOTP 仍启用");
 }

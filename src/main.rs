@@ -172,7 +172,8 @@ async fn main() -> anyhow::Result<()> {
         state.clone(),
         Duration::from_secs(config.jobs.cleanup_interval_secs),
     );
-    // 限额层以对端 IP 为键（tower_governor PeerIpKeyExtractor），须带连接信息
+    // 限额层只认 Cloudflare Tunnel 注入的 CF-Connecting-IP；连接信息仅保留给
+    // 未来的网络层诊断，不参与限流键。
     let result = axum::serve(
         listener,
         api::router(state)
@@ -190,11 +191,18 @@ async fn main() -> anyhow::Result<()> {
 /// 把配置文件中的 OAuth 客户端登记到数据库；secret 在启动时哈希，明文不落库。
 async fn seed_oauth_clients(state: &AppState, seeds: &[OAuthClientSeed]) -> anyhow::Result<()> {
     for seed in seeds {
-        let plain = seed.secret.clone();
-        let hash = tokio::task::spawn_blocking(move || PasswordHash::hash(&plain))
-            .await
-            .context("哈希 OAuth 客户端密钥")?
-            .context("哈希 OAuth 客户端密钥")?;
+        // 空 secret = 公共客户端：不哈希，库中存空串表示无 client_secret
+        let hash = if seed.secret.is_empty() {
+            String::new()
+        } else {
+            let plain = seed.secret.clone();
+            tokio::task::spawn_blocking(move || PasswordHash::hash(&plain))
+                .await
+                .context("哈希 OAuth 客户端密钥")?
+                .context("哈希 OAuth 客户端密钥")?
+                .as_str()
+                .to_owned()
+        };
         let client = OAuthClient {
             id: seed.client_id.clone(),
             name: seed.name.clone(),
@@ -203,7 +211,7 @@ async fn seed_oauth_clients(state: &AppState, seeds: &[OAuthClientSeed]) -> anyh
         };
         state
             .oauth_repo
-            .upsert_client(&client, hash.as_str(), state.clock.now())
+            .upsert_client(&client, &hash, state.clock.now())
             .await
             .context("写入 OAuth 客户端")?;
     }

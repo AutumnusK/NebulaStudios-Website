@@ -18,16 +18,17 @@ export async function requestResetCode(
   }
 }
 
-/** 验码并重置；成功会撤销全部会话并清除 cookie。 */
+/** 验码并重置；账户启用 TOTP 时须附动态码或恢复码。 */
 export async function confirmReset(
   api: ApiClient,
   email: string,
   code: string,
   newPassword: string,
+  totpCode?: string,
 ): Promise<VoidResult> {
   try {
     const { error } = await api.POST('/api/auth/password/reset/confirm', {
-      body: { email, code, new_password: newPassword },
+      body: { email, code, new_password: newPassword, totp_code: totpCode },
     })
     return error ? { kind: 'failed', body: asApiErrorBody(error) } : { kind: 'ok' }
   } catch {

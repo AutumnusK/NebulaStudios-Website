@@ -119,7 +119,8 @@ pub struct OAuthClientSeed {
     pub name: String,
     /// 精确匹配的回跳地址。
     pub redirect_uri: String,
-    /// 客户端密钥明文；只在启动装配时出现。
+    /// 客户端密钥明文；空串表示公共客户端（仅 PKCE，不使用 `client_secret`）。
+    #[serde(default)]
     pub secret: String,
     /// 是否启用；缺省 true。
     #[serde(default = "default_enabled")]
@@ -429,10 +430,9 @@ fn load_oauth_clients(path: &str) -> Result<Vec<OAuthClientSeed>, LoadConfigErro
         if client.client_id.trim().is_empty()
             || client.name.trim().is_empty()
             || client.redirect_uri.trim().is_empty()
-            || client.secret.is_empty()
         {
             return Err(LoadConfigError::Invalid(
-                "oauth 客户端字段 client_id/name/redirect_uri/secret 不得为空".to_owned(),
+                "oauth 客户端字段 client_id/name/redirect_uri 不得为空".to_owned(),
             ));
         }
         if !(client.redirect_uri.starts_with("https://")
@@ -695,6 +695,22 @@ secret = "secret"
         assert_eq!(clients.len(), 1);
         assert_eq!(clients[0].client_id, "client-1");
         assert!(clients[0].enabled);
+
+        // 缺省 secret 表示公共客户端（仅 PKCE）
+        std::fs::write(
+            &path,
+            r#"
+[[clients]]
+client_id = "public-client"
+name = "Public"
+redirect_uri = "https://public.example/cb"
+"#,
+        )
+        .expect("公共客户端配置必须可写");
+        let clients = super::load_oauth_clients(path.to_str().expect("路径必须是 UTF-8"))
+            .expect("公共客户端配置必须可解析");
+        assert_eq!(clients.len(), 1);
+        assert_eq!(clients[0].secret, "");
 
         std::fs::write(
             &path,

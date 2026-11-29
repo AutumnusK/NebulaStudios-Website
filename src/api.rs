@@ -11,6 +11,7 @@ pub mod user;
 
 use std::collections::HashSet;
 use std::fmt;
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use axum::Json;
@@ -26,6 +27,7 @@ use chrono::TimeDelta;
 use tower_governor::GovernorLayer;
 use tower_governor::errors::GovernorError;
 use tower_governor::governor::GovernorConfigBuilder;
+use tower_governor::key_extractor::KeyExtractor;
 use tower_http::cors::CorsLayer;
 use tower_http::request_id::{
     MakeRequestId as TowerMakeRequestId, PropagateRequestIdLayer, RequestId as TowerRequestId,
@@ -51,12 +53,12 @@ use crate::storage::{
 };
 use crate::turnstile::TurnstileVerifier;
 
-/// access 会话 cookie 名；全站路径。
-pub const ACCESS_COOKIE: &str = "nebula_access";
-/// refresh 会话 cookie 名；Path 限定在 `/api/auth`，其余路径不随请求携带。
-pub const REFRESH_COOKIE: &str = "nebula_refresh";
+/// access 会话 cookie 名；`__Host-` 前缀要求 Path=/ 且无 Domain，禁止子域覆盖。
+pub const ACCESS_COOKIE: &str = "__Host-nebula_access";
+/// refresh 会话 cookie 名；`__Host-` 前缀要求 Path=/，HttpOnly 仍限制脚本读取。
+pub const REFRESH_COOKIE: &str = "__Host-nebula_refresh";
 /// CSRF 双提交 cookie 名；非 HttpOnly（SPA 读取后经 `X-CSRF-Token` 回显，ADR-0005）。
-pub const CSRF_COOKIE: &str = "nebula_csrf";
+pub const CSRF_COOKIE: &str = "__Host-nebula_csrf";
 /// 社交授权 state 的浏览器绑定 cookie；`__Host-` 前缀禁止子域以 Domain 覆盖。
 pub const SOCIAL_STATE_COOKIE: &str = "__Host-nebula_social_state";
 /// 请求 ID 头；入站透传与出站回显共用。
@@ -75,6 +77,26 @@ impl TowerMakeRequestId for MakeV7RequestId {
     fn make_request_id<B>(&mut self, _request: &axum::http::Request<B>) -> Option<TowerRequestId> {
         let value = RequestId::new().to_string().parse::<HeaderValue>().ok()?;
         Some(TowerRequestId::new(value))
+    }
+}
+
+/// 限流键：只信任 Cloudflare Tunnel 注入的 `CF-Connecting-IP`。
+///
+/// 服务无其他入口；缺失或非法头一律按无法提取键失败关闭，不回落对端 IP，
+/// 也不读取 `X-Forwarded-For`。
+#[derive(Debug, Clone, Copy, Default)]
+struct CloudflareConnectingIp;
+
+impl KeyExtractor for CloudflareConnectingIp {
+    type Key = IpAddr;
+
+    fn extract<T>(&self, request: &axum::http::Request<T>) -> Result<Self::Key, GovernorError> {
+        let raw = request
+            .headers()
+            .get("cf-connecting-ip")
+            .and_then(|value| value.to_str().ok())
+            .ok_or(GovernorError::UnableToExtractKey)?;
+        raw.trim().parse().map_err(|_| GovernorError::UnableToExtractKey)
     }
 }
 
@@ -117,12 +139,12 @@ pub(crate) fn set_csrf_cookie(headers: &mut HeaderMap, token: &str, max_age_secs
     );
 }
 
-/// 追加 refresh cookie 到响应头（路径收窄到 /api/auth）。
+/// 追加 refresh cookie 到响应头；`__Host-` 前缀要求 Path=/。
 pub(crate) fn set_refresh_cookie(headers: &mut HeaderMap, token: &str, max_age_secs: u64) {
     append_cookie(
         headers,
         &format!(
-            "{REFRESH_COOKIE}={token}; Path=/api/auth; Max-Age={max_age_secs}; HttpOnly; Secure; SameSite=Lax"
+            "{REFRESH_COOKIE}={token}; Path=/; Max-Age={max_age_secs}; HttpOnly; Secure; SameSite=Lax"
         ),
     );
 }
@@ -135,7 +157,7 @@ pub(crate) fn clear_session_cookies(headers: &mut HeaderMap) {
     );
     append_cookie(
         headers,
-        &format!("{REFRESH_COOKIE}=; Path=/api/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax"),
+        &format!("{REFRESH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"),
     );
     append_cookie(headers, &format!("{CSRF_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax"));
 }
@@ -422,7 +444,7 @@ pub(crate) async fn verify_current_password(
     if ok { Ok(credentials.user) } else { Err(ApiError::InvalidCredentials) }
 }
 
-/// 组装全部路由；新增端点在此登记。限额层以对端 IP 为键，429 经
+/// 组装全部路由；新增端点在此登记。限额层以 `CF-Connecting-IP` 为键，429 经
 /// `governor_error_response` 直接产出 ADR-0004 信封。
 pub fn router(state: AppState) -> Router {
     let cors_allowed_origin = state.cors_allowed_origin.clone();
@@ -509,10 +531,15 @@ fn limited_routes() -> Router<AppState> {
         5,
     );
 
-    // 密码重置发码：突发 3、每 20 秒补 1
-    let reset_limited = limited(
+    // 密码重置发码与确认分开计量：确认需要多步校验，不与发码共用突发额度
+    let reset_request_limited = limited(
         Router::new()
-            .route("/api/auth/password/reset/request", post(auth::password_reset::reset_request))
+            .route("/api/auth/password/reset/request", post(auth::password_reset::reset_request)),
+        20,
+        3,
+    );
+    let reset_confirm_limited = limited(
+        Router::new()
             .route("/api/auth/password/reset/confirm", post(auth::password_reset::reset_confirm)),
         20,
         3,
@@ -594,7 +621,8 @@ fn limited_routes() -> Router<AppState> {
         .merge(login_limited)
         .merge(password_change_limited)
         .merge(verify_limited)
-        .merge(reset_limited)
+        .merge(reset_request_limited)
+        .merge(reset_confirm_limited)
         .merge(totp_limited)
         .merge(delete_request_limited)
         .merge(avatar_limited)
@@ -614,6 +642,7 @@ fn limited(routes: Router<AppState>, per_second: u64, burst_size: u32) -> Router
     routes.layer(
         GovernorLayer::new(
             GovernorConfigBuilder::default()
+                .key_extractor(CloudflareConnectingIp)
                 .per_second(per_second)
                 .burst_size(burst_size)
                 .finish()
@@ -715,7 +744,7 @@ fn clear_cookies_if(response: Response, should_clear: impl FnOnce(StatusCode) ->
 }
 
 /// 限额 429 的统一信封；`wait_time` 直接进 `details.retry_after`（ADR-0004）。
-/// 命中同时打 warn 并计数；键提取失败（缺连接信息）按 500 信封处理：
+/// 命中同时打 warn 并计数；键提取失败（缺/非法 `CF-Connecting-IP`）按 500 信封处理：
 /// 属装配错误而非客户端问题。
 fn governor_error_response(error: &GovernorError) -> Response {
     if let GovernorError::TooManyRequests { wait_time, .. } = error {

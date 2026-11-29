@@ -240,9 +240,10 @@ async fn enable_totp(
         .map(str::to_owned);
     // enable 会撤销旧会话并重签当前设备；后续请求必须使用新 cookie
     let session = Session {
-        access: set_cookie_of(&response, "nebula_access").expect("enable 必须重签 access"),
-        refresh: set_cookie_of(&response, "nebula_refresh").expect("enable 必须重签 refresh"),
-        csrf: set_cookie_of(&response, "nebula_csrf").expect("enable 必须重签 csrf"),
+        access: set_cookie_of(&response, "__Host-nebula_access").expect("enable 必须重签 access"),
+        refresh: set_cookie_of(&response, "__Host-nebula_refresh")
+            .expect("enable 必须重签 refresh"),
+        csrf: set_cookie_of(&response, "__Host-nebula_csrf").expect("enable 必须重签 csrf"),
     };
     let body = response_json(response).await;
     let codes = body["recovery_codes"]
@@ -393,7 +394,7 @@ async fn sec_tsa_1_social_login_bypasses_totp_second_factor() {
     let (state, cookie) = start_social_state(&fixture, "google").await;
     let response = social_callback(&fixture, "google", "code", &state, &cookie).await;
     let location = location_of(&response);
-    let access = set_cookie_of(&response, "nebula_access");
+    let access = set_cookie_of(&response, "__Host-nebula_access");
     assert!(
         access.is_none(),
         "启用 TOTP 后社交登录仍直接签发 access（第二因子被绕过）: location={location}, access={access:?}"
@@ -521,7 +522,7 @@ async fn sec_tsa_4_social_login_state_not_bound_to_browser() {
         )
         .await;
     let location = location_of(&response);
-    let access = set_cookie_of(&response, "nebula_access");
+    let access = set_cookie_of(&response, "__Host-nebula_access");
     let owner = access.as_deref().and_then(|token| {
         match verify_access(token, fixture.state.jwt.decode(), fixture.clock.now()) {
             Ok(VerifiedAccessToken::UserSession { user_id, .. }) => Some(user_id),
@@ -720,7 +721,7 @@ async fn sec_tsa_8_disable_requires_both_factors_and_revokes() {
     )
     .await;
     assert_eq!(disabled.status(), StatusCode::NO_CONTENT, "双因素正确时必须关闭");
-    assert!(common::raw_set_cookie(&disabled, "nebula_access").contains("Max-Age=0"));
+    assert!(common::raw_set_cookie(&disabled, "__Host-nebula_access").contains("Max-Age=0"));
     assert_eq!(
         fixture.state.totp_repo.find(&user.id).await.expect("查询必须成功").map(|(state, _)| state),
         Some(TotpState::Disabled)
@@ -879,7 +880,7 @@ async fn sec_tsa_11_social_login_rejects_banned_account() {
         location.ends_with("social_error=account_unavailable"),
         "封禁账户必须被拒绝: {location}"
     );
-    assert!(set_cookie_of(&response, "nebula_access").is_none(), "封禁账户不得取得会话");
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_none(), "封禁账户不得取得会话");
 }
 
 /// 用 Google 的 state 走 Microsoft 回调必须被拒绝；state 单次消费。
@@ -896,7 +897,7 @@ async fn sec_tsa_12_social_cross_provider_state_rejected() {
         mismatched_location.ends_with("social_error=invalid_state"),
         "provider 不匹配必须按无效 state 拒绝: {mismatched_location}"
     );
-    assert!(set_cookie_of(&mismatched, "nebula_access").is_none());
+    assert!(set_cookie_of(&mismatched, "__Host-nebula_access").is_none());
 
     // state 已被消费，回到正确 provider 也不能重放。
     let replayed = social_callback(&fixture, "google", "code", &state, &cookie).await;
@@ -905,7 +906,7 @@ async fn sec_tsa_12_social_cross_provider_state_rejected() {
         replayed_location.ends_with("social_error=invalid_state"),
         "同一 state 不得重放: {replayed_location}"
     );
-    assert!(set_cookie_of(&replayed, "nebula_access").is_none());
+    assert!(set_cookie_of(&replayed, "__Host-nebula_access").is_none());
 }
 
 /// TOTP 接受窗口向前恰为 1 个时间片；更远的码被拒绝（回放保护另行禁止旧片）。
@@ -974,7 +975,10 @@ async fn sec_tsa_14_worker_envelope_end_to_end_validation() {
             location.ends_with("social_error=provider_error"),
             "code={code} 的非法 Worker 背书必须被拒绝: {location}"
         );
-        assert!(set_cookie_of(&response, "nebula_access").is_none(), "code={code} 不得签发会话");
+        assert!(
+            set_cookie_of(&response, "__Host-nebula_access").is_none(),
+            "code={code} 不得签发会话"
+        );
     }
 
     let (state, cookie) = start_social_state(&fixture, "google").await;
@@ -984,7 +988,7 @@ async fn sec_tsa_14_worker_envelope_end_to_end_validation() {
         location.ends_with("social_error=not_linked"),
         "合法背书必须被接受并进入绑定查询: {location}"
     );
-    assert!(set_cookie_of(&response, "nebula_access").is_none(), "未绑定身份不得签发会话");
+    assert!(set_cookie_of(&response, "__Host-nebula_access").is_none(), "未绑定身份不得签发会话");
 }
 
 // ---------------------------------------------------------------------------

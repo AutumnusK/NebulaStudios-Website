@@ -14,6 +14,7 @@ use crate::error::{ApiError, FieldInvalid};
 use crate::extractors::{JsonBody, PreferredLocale};
 use crate::mailer::SecurityNotice;
 use crate::model::audit::AuditAction;
+use crate::model::totp::{TotpState, verify_code_step};
 use crate::model::user::canonicalize_email;
 use crate::model::verification::{RESEND_COOLDOWN, VerificationPurpose};
 
@@ -40,6 +41,9 @@ pub struct ResetConfirmPayload {
     pub code: String,
     /// 新口令；强度规则与注册一致。
     pub new_password: String,
+    /// 动态码或恢复码；账户启用 TOTP 时必填。
+    #[serde(default)]
+    pub totp_code: Option<String>,
 }
 
 /// POST /api/auth/password/reset/request：发重置验证码。
@@ -95,10 +99,11 @@ pub async fn reset_request(
 }
 
 /// POST /api/auth/password/reset/confirm：验码并完成重置。
-/// 「用户不存在」与「码错」同体 401（防枚举）。
+/// 「用户不存在」与「码错」同体 401（防枚举）；启用 TOTP 的账户须同时通过第二因子。
 ///
 /// # Errors
-/// 字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；内部故障 500。
+/// 字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；
+/// TOTP 缺失 422 `totp_required`，TOTP 错误 401 `totp_invalid`；内部故障 500。
 #[utoipa::path(
     post,
     path = "/api/auth/password/reset/confirm",
@@ -107,7 +112,7 @@ pub async fn reset_request(
     responses(
         (status = 204, description = "密码已重置，全部会话已撤销"),
         (status = 400, description = "请求体非法", body = crate::error::ErrorBody),
-        (status = 401, description = "验证码错误或已失效", body = crate::error::ErrorBody),
+        (status = 401, description = "验证码或 TOTP 错误、已失效", body = crate::error::ErrorBody),
         (status = 415, description = "Content-Type 必须为 application/json", body = crate::error::ErrorBody),
         (status = 422, description = "字段校验失败", body = crate::error::ErrorBody),
         (status = 429, description = "请求过于频繁", body = crate::error::ErrorBody),
@@ -141,7 +146,6 @@ pub async fn reset_confirm(
         return Err(invalid);
     };
 
-    // v3 已知边界：重置只依赖邮箱所有权，不要求 TOTP（未登录态无法走二段）
     let verification_id = super::check_verification_code(
         &state,
         &user.id,
@@ -150,6 +154,51 @@ pub async fn reset_confirm(
         VerificationPurpose::PasswordReset,
     )
     .await?;
+
+    // 先验邮箱码再检查第二因子：只有持有邮箱码的人才能得知 TOTP 是否启用
+    let totp = state.totp_repo.find(&user.id).await.map_err(anyhow::Error::from)?;
+    if matches!(totp.as_ref(), Some((TotpState::Enabled, _)))
+        && req.totp_code.as_deref().is_none_or(|code| code.trim().is_empty())
+    {
+        return Err(ApiError::Validation(vec![FieldInvalid {
+            field: "totp_code",
+            code: "totp_required".to_owned(),
+        }]));
+    }
+
+    if let Some((TotpState::Enabled, secret)) = totp {
+        let code = req.totp_code.as_deref().map_or("", str::trim);
+        let now = state.clock.now();
+        let ok = if code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()) {
+            let Some(encrypted) = secret else {
+                return Err(ApiError::Internal(anyhow::anyhow!(
+                    "已启用 TOTP 但缺少密钥: {}",
+                    user.id
+                )));
+            };
+            let secret = state
+                .secret_cipher
+                .decrypt(&encrypted)
+                .map_err(|err| ApiError::Internal(anyhow::Error::new(err)))?;
+            match verify_code_step(&secret, code, now) {
+                Some(step) => state
+                    .totp_repo
+                    .consume_step(&user.id, step)
+                    .await
+                    .map_err(anyhow::Error::from)?,
+                None => false,
+            }
+        } else {
+            state
+                .totp_repo
+                .consume_recovery_code(&user.id, &state.code_hasher.hash(code), now)
+                .await
+                .map_err(anyhow::Error::from)?
+        };
+        if !ok {
+            return Err(ApiError::TotpInvalid);
+        }
+    }
 
     let consumed = state
         .verification_repo

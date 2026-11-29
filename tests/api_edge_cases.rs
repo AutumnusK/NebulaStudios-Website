@@ -55,6 +55,9 @@ async fn send(
     let mut request = builder.body(body).expect("请求必须可构造");
     let addr: SocketAddr = "127.0.0.1:40000".parse().expect("测试地址必须合法");
     request.extensions_mut().insert(ConnectInfo(addr));
+    request
+        .headers_mut()
+        .insert("cf-connecting-ip", "127.0.0.1".parse().expect("测试 CF IP 头必须合法"));
     app.clone().oneshot(request).await.expect("oneshot 必须成功")
 }
 
@@ -105,20 +108,22 @@ async fn assert_validation(response: Response, field: &str, field_code: &str) ->
 
 fn assert_session_cookie_attributes(response: &Response, access: &str, refresh: &str, csrf: &str) {
     assert_eq!(
-        raw_set_cookie(response, "nebula_access"),
+        raw_set_cookie(response, "__Host-nebula_access"),
         format!(
-            "nebula_access={access}; Path=/; Max-Age={ACCESS_MAX_AGE}; HttpOnly; Secure; SameSite=Lax"
+            "__Host-nebula_access={access}; Path=/; Max-Age={ACCESS_MAX_AGE}; HttpOnly; Secure; SameSite=Lax"
         )
     );
     assert_eq!(
-        raw_set_cookie(response, "nebula_refresh"),
+        raw_set_cookie(response, "__Host-nebula_refresh"),
         format!(
-            "nebula_refresh={refresh}; Path=/api/auth; Max-Age={REFRESH_MAX_AGE}; HttpOnly; Secure; SameSite=Lax"
+            "__Host-nebula_refresh={refresh}; Path=/; Max-Age={REFRESH_MAX_AGE}; HttpOnly; Secure; SameSite=Lax"
         )
     );
     assert_eq!(
-        raw_set_cookie(response, "nebula_csrf"),
-        format!("nebula_csrf={csrf}; Path=/; Max-Age={REFRESH_MAX_AGE}; Secure; SameSite=Lax")
+        raw_set_cookie(response, "__Host-nebula_csrf"),
+        format!(
+            "__Host-nebula_csrf={csrf}; Path=/; Max-Age={REFRESH_MAX_AGE}; Secure; SameSite=Lax"
+        )
     );
 }
 
@@ -127,16 +132,16 @@ fn assert_cleared_cookies(response: &Response) {
     let count = response.headers().get_all(header::SET_COOKIE).iter().count();
     assert_eq!(count, 3, "清除会话必须恰好下发三条 Set-Cookie");
     assert_eq!(
-        raw_set_cookie(response, "nebula_access"),
-        "nebula_access=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+        raw_set_cookie(response, "__Host-nebula_access"),
+        "__Host-nebula_access=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
     );
     assert_eq!(
-        raw_set_cookie(response, "nebula_refresh"),
-        "nebula_refresh=; Path=/api/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
+        raw_set_cookie(response, "__Host-nebula_refresh"),
+        "__Host-nebula_refresh=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"
     );
     assert_eq!(
-        raw_set_cookie(response, "nebula_csrf"),
-        "nebula_csrf=; Path=/; Max-Age=0; Secure; SameSite=Lax"
+        raw_set_cookie(response, "__Host-nebula_csrf"),
+        "__Host-nebula_csrf=; Path=/; Max-Age=0; Secure; SameSite=Lax"
     );
 }
 
@@ -420,9 +425,9 @@ async fn session_cookies_carry_expected_attributes_across_login_refresh_and_logo
         serde_json::json!({ "identifier": "nova@nebula.st", "password": PASSWORD }).to_string();
     let login = app.clone().oneshot_post("/api/auth/login", &login_body).await;
     assert_eq!(login.status(), StatusCode::OK);
-    let access = set_cookie_of(&login, "nebula_access").expect("必须下发 access cookie");
-    let refresh = set_cookie_of(&login, "nebula_refresh").expect("必须下发 refresh cookie");
-    let csrf = set_cookie_of(&login, "nebula_csrf").expect("必须下发 csrf cookie");
+    let access = set_cookie_of(&login, "__Host-nebula_access").expect("必须下发 access cookie");
+    let refresh = set_cookie_of(&login, "__Host-nebula_refresh").expect("必须下发 refresh cookie");
+    let csrf = set_cookie_of(&login, "__Host-nebula_csrf").expect("必须下发 csrf cookie");
     assert_session_cookie_attributes(&login, &access, &refresh, &csrf);
 
     let rotated = app
@@ -435,9 +440,10 @@ async fn session_cookies_carry_expected_attributes_across_login_refresh_and_logo
         )
         .await;
     assert_eq!(rotated.status(), StatusCode::NO_CONTENT);
-    let new_access = set_cookie_of(&rotated, "nebula_access").expect("刷新必须续发 access");
-    let new_refresh = set_cookie_of(&rotated, "nebula_refresh").expect("刷新必须轮转 refresh");
-    let new_csrf = set_cookie_of(&rotated, "nebula_csrf").expect("刷新必须轮转 csrf");
+    let new_access = set_cookie_of(&rotated, "__Host-nebula_access").expect("刷新必须续发 access");
+    let new_refresh =
+        set_cookie_of(&rotated, "__Host-nebula_refresh").expect("刷新必须轮转 refresh");
+    let new_csrf = set_cookie_of(&rotated, "__Host-nebula_csrf").expect("刷新必须轮转 csrf");
     assert_ne!(new_refresh, refresh);
     assert_ne!(new_csrf, csrf);
     assert_session_cookie_attributes(&rotated, &new_access, &new_refresh, &new_csrf);

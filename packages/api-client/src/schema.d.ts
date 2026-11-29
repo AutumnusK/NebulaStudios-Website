@@ -80,9 +80,10 @@ export interface paths {
         put?: never;
         /**
          * POST /api/auth/password/reset/confirm：验码并完成重置。
-         *     「用户不存在」与「码错」同体 401（防枚举）。
+         *     「用户不存在」与「码错」同体 401（防枚举）；启用 TOTP 的账户须同时通过第二因子。
          * @description # Errors
-         *     字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；内部故障 500。
+         *     字段缺失/新口令不合规 422；码错/过期/耗尽 401 `invalid_code`；
+         *     TOTP 缺失 422 `totp_required`，TOTP 错误 401 `totp_invalid`；内部故障 500。
          */
         post: operations["reset_confirm"];
         delete?: never;
@@ -315,6 +316,8 @@ export interface components {
             email: string;
             /** @description 新口令；强度规则与注册一致。 */
             new_password: string;
+            /** @description 动态码或恢复码；账户启用 TOTP 时必填。 */
+            totp_code?: string | null;
         };
         /** @description 重置请求（request 端点）。 */
         ResetRequestPayload: {
@@ -617,7 +620,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 验证码错误或已失效 */
+            /** @description 验证码或 TOTP 错误、已失效 */
             401: {
                 headers: {
                     [name: string]: unknown;

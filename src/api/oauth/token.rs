@@ -216,9 +216,10 @@ async fn authenticated_client(
         let hash = PasswordHash::from_encoded(encoded).map_err(anyhow::Error::new)?;
         verify_secret(hash, plain).await?
     } else {
-        // 公共客户端（未设密钥）拒绝；哑哈希对齐耗时，`client_id` 枚举不可测
+        // 公共客户端：只凭 client_id + PKCE，必须不带 secret；哑哈希抹平耗时
+        let public = plain.is_empty();
         let _ = dummy_verify(plain).await;
-        false
+        public
     };
     Ok(ok.then_some(client))
 }

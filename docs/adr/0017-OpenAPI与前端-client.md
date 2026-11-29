@@ -19,7 +19,7 @@ AGENTS §3.3 要求前端通过独立 workspace 包的生成式 API client 访�
 3. 前端新增 workspace 包 `packages/api-client`：`openapi-typescript` 生成 `src/schema.d.ts`，
    `openapi-fetch` 提供类型化调用。`npm run codegen:api` 运行 `cargo run --bin openapi` 并重新生成，
    生成物（`openapi.json`、`schema.d.ts`）入库。
-4. client 固定 `credentials: 'include'`，写请求从 `nebula_csrf` cookie 读取并回显
+4. client 固定 `credentials: 'include'`，写请求从 `__Host-nebula_csrf` cookie 读取并回显
    `X-CSRF-Token`（ADR-0005）；`baseUrl` 来自 `runtimeConfig.public.apiBase`，默认同源。
 5. `paths` 是显式清单：只登记已进入前端范围的端点；新增端点时补注解与清单，不根据 axum 路由反射。
 

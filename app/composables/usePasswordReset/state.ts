@@ -2,10 +2,10 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '#imports'
 import type { ApiErrorBody } from '@nebula/api-client'
 import { useApi } from '~/composables/useApi'
-import { apiMessageKey, firstFieldError } from '~/utils/api-message'
-import { fieldMessageKey } from '~/utils/field-message'
 import { checkPassword, passwordIssueKey } from '~/utils/password'
+import { classifyResetFailure } from './failure'
 import { confirmReset, requestResetCode } from './requests'
+import { useResetSecondFactor } from './secondFactor'
 
 export type PasswordResetStep = 'email' | 'reset'
 
@@ -23,7 +23,8 @@ export function usePasswordResetState() {
   const completed = ref(false)
   const formError = ref('')
   const serverField = ref<{ field: string; text: string } | null>(null)
-
+  const secondFactor = useResetSecondFactor(attemptedReset, () => t('totp.invalidCode'))
+  const { code: totpCode, visible: needsTotp, error: totpError } = secondFactor
   const fieldText = (field: string) =>
     serverField.value?.field === field ? serverField.value.text : ''
   const emailError = computed(() =>
@@ -41,29 +42,29 @@ export function usePasswordResetState() {
     const issue = checkPassword(password.value)
     return issue ? t(passwordIssueKey(issue)) : ''
   })
-
-  watch([email, code, password], () => {
+  watch([email, code, password, totpCode], () => {
     serverField.value = null
+    secondFactor.clearError()
     formError.value = ''
   })
-
   function applyFailure(body: ApiErrorBody | undefined) {
-    if (body?.code === 'invalid_code') {
-      serverField.value = { field: 'code', text: t('forgot.invalidCode') }
-      return
+    const failure = classifyResetFailure(body)
+    switch (failure.kind) {
+      case 'code':
+        serverField.value = { field: 'code', text: t('forgot.invalidCode') }
+        return
+      case 'totp':
+        secondFactor.reveal(t('totp.invalidCode'))
+        return
+      case 'email':
+        formError.value = t('forgot.emailInvalid')
+        return
+      case 'field':
+        serverField.value = { field: failure.field, text: t(failure.key) }
+        return
+      case 'form':
+        formError.value = t(failure.key)
     }
-    const issue = firstFieldError(body)
-    // 确认步骤没有邮箱输入框，邮箱类错误只能落到表单级并提示返回上一步
-    if (issue?.field === 'email') {
-      formError.value = t('forgot.emailInvalid')
-      return
-    }
-    const key = issue ? fieldMessageKey(issue.code) : undefined
-    if (issue && key) {
-      serverField.value = { field: issue.field, text: t(key) }
-      return
-    }
-    formError.value = t(apiMessageKey(body))
   }
 
   async function submitEmail(turnstileToken?: string) {
@@ -85,10 +86,16 @@ export function usePasswordResetState() {
     attemptedReset.value = true
     serverField.value = null
     formError.value = ''
-    if (codeError.value || passwordError.value) return
+    if (codeError.value || passwordError.value || totpError.value) return
     pending.value = true
     try {
-      const result = await confirmReset(api, email.value.trim(), code.value.trim(), password.value)
+      const result = await confirmReset(
+        api,
+        email.value.trim(),
+        code.value.trim(),
+        password.value,
+        totpCode.value.trim() || undefined,
+      )
       if (result.kind === 'ok') completed.value = true
       else applyFailure(result.body)
     } finally {
@@ -101,12 +108,13 @@ export function usePasswordResetState() {
     code.value = ''
     password.value = ''
     attemptedReset.value = false
+    secondFactor.reset()
     serverField.value = null
     formError.value = ''
   }
 
   return {
-    email, code, password, step, pending, completed, formError,
-    emailError, codeError, passwordError, submitEmail, submitReset, backToEmail,
+    email, code, password, totpCode, step, pending, completed, needsTotp, formError,
+    emailError, codeError, passwordError, totpError, submitEmail, submitReset, backToEmail,
   }
 }

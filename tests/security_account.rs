@@ -60,6 +60,7 @@ async fn send(
     let mut request = builder.body(Body::from(body)).expect("请求必须可构造");
     let addr: SocketAddr = format!("{ip}:40000").parse().expect("测试地址必须合法");
     request.extensions_mut().insert(ConnectInfo(addr));
+    request.headers_mut().insert("cf-connecting-ip", ip.parse().expect("测试 CF IP 头必须合法"));
     app.clone().oneshot(request).await.expect("oneshot 必须成功")
 }
 
@@ -153,9 +154,10 @@ async fn login_at(app: &Router, ip: &str, identifier: &str, password: &str) -> S
     let response = post_json(app, ip, "/api/auth/login", &body).await;
     assert_eq!(response.status(), StatusCode::OK, "登录助手必须成功");
     Session {
-        access: common::set_cookie_of(&response, "nebula_access").expect("必须下发 access"),
-        refresh: common::set_cookie_of(&response, "nebula_refresh").expect("必须下发 refresh"),
-        csrf: common::set_cookie_of(&response, "nebula_csrf").expect("必须下发 csrf"),
+        access: common::set_cookie_of(&response, "__Host-nebula_access").expect("必须下发 access"),
+        refresh: common::set_cookie_of(&response, "__Host-nebula_refresh")
+            .expect("必须下发 refresh"),
+        csrf: common::set_cookie_of(&response, "__Host-nebula_csrf").expect("必须下发 csrf"),
     }
 }
 
