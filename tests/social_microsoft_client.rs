@@ -97,7 +97,7 @@ fn config() -> MicrosoftConfig {
 }
 
 fn client_for(base: &str) -> MicrosoftClient {
-    MicrosoftClient::with_endpoints(
+    MicrosoftClient::new_with_endpoints(
         config(),
         MicrosoftEndpoints {
             authorize: Url::parse("http://127.0.0.1:1/authorize").expect("常量 URL 必须合法"),
@@ -203,7 +203,7 @@ async fn token_non_json_body_is_malformed() {
 
 #[tokio::test]
 async fn token_endpoint_unreachable_is_transport_error() {
-    let client = MicrosoftClient::with_endpoints(
+    let client = MicrosoftClient::new_with_endpoints(
         config(),
         MicrosoftEndpoints {
             authorize: Url::parse("http://127.0.0.1:1/authorize").expect("常量 URL 必须合法"),

@@ -31,7 +31,7 @@ pub struct MicrosoftConfig {
 }
 
 /// 端点集合；默认指向公共云。需要非公共云或本地契约测试时经
-/// [`MicrosoftClient::with_endpoints`] 替换；当前装配仍使用默认端点。
+/// [`MicrosoftClient::new_with_endpoints`] 替换；当前装配仍使用默认端点。
 #[derive(Debug, Clone)]
 pub struct MicrosoftEndpoints {
     /// 授权页端点。
@@ -80,14 +80,14 @@ impl MicrosoftClient {
     /// # Errors
     /// reqwest 客户端构建失败（TLS 后端初始化失败）时返回 [`SocialError::Transport`]。
     pub fn new(config: MicrosoftConfig) -> Result<Self, SocialError> {
-        Self::with_endpoints(config, MicrosoftEndpoints::default())
+        Self::new_with_endpoints(config, MicrosoftEndpoints::default())
     }
 
     /// 以指定端点构建客户端。
     ///
     /// # Errors
     /// reqwest 客户端构建失败（TLS 后端初始化失败）时返回 [`SocialError::Transport`]。
-    pub fn with_endpoints(
+    pub fn new_with_endpoints(
         config: MicrosoftConfig,
         endpoints: MicrosoftEndpoints,
     ) -> Result<Self, SocialError> {

@@ -117,6 +117,7 @@ pub fn cookie_value(headers: &axum::http::HeaderMap, name: &str) -> Option<Strin
 }
 
 /// cookie 的 Max-Age 取整秒；负值（异常配置）钳到 0。
+#[must_use]
 pub(crate) fn cookie_max_age(ttl: TimeDelta) -> u64 {
     ttl.num_seconds().max(0).cast_unsigned()
 }
@@ -349,6 +350,7 @@ pub(crate) fn send_code_email(
 ///
 /// 路径与版本参数属于 HTTP 契约，故放在 `api/` 父模块供资料与用户列表共用
 /// （§2 依赖方向 3）。
+#[must_use]
 pub(crate) fn avatar_url(user_id: &UserId, version: i64) -> Option<String> {
     (version > 0).then(|| format!("/api/users/{user_id}/avatar?v={version}"))
 }
