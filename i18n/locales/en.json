@@ -69,7 +69,6 @@
     "signinMicrosoft": "Sign in with Microsoft",
     "forgotPassword": "Forgot password",
     "register": "Create account",
-    "socialSignedIn": "Signed in with your social account",
     "socialErrorUnknownProvider": "That social sign-in method is not supported",
     "socialErrorProviderDisabled": "That social sign-in method is disabled",
     "socialErrorInvalidRequest": "The social sign-in request is invalid",
@@ -80,10 +79,7 @@
     "socialErrorAccountUnavailable": "This account is currently unavailable",
     "socialErrorServerError": "Sign-in failed. Please try again later.",
     "socialErrorAlreadyLinked": "This social account is already linked to another account",
-    "socialErrorGeneric": "Sign-in failed. Please try again later.",
-    "signedInTitle": "Signed in",
-    "signedInHint": "Signed in as {username}",
-    "backHome": "Back to home"
+    "socialErrorGeneric": "Sign-in failed. Please try again later."
   },
   "api": {
     "working": "Working…",
@@ -95,6 +91,18 @@
     "turnstileUnavailable": "Verification is unavailable. Please try again later.",
     "emailTaken": "That email is already registered",
     "usernameTaken": "That username is already taken"
+  },
+  "account": {
+    "eyebrow": "Account",
+    "title": "Account overview",
+    "subtitle": "Manage your identity and current session",
+    "memberSince": "Member since",
+    "emailStatus": "Email status",
+    "emailVerified": "Verified",
+    "emailUnverified": "Unverified",
+    "avatarAlt": "Avatar of {username}",
+    "logout": "Sign out",
+    "logoutFailed": "Sign-out failed. Please try again later."
   },
   "register": {
     "title": "Create account",

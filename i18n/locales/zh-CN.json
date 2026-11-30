@@ -69,7 +69,6 @@
     "signinMicrosoft": "使用 Microsoft 登录",
     "forgotPassword": "忘记密码",
     "register": "创建账户",
-    "socialSignedIn": "已通过第三方账号登录",
     "socialErrorUnknownProvider": "不支持的第三方登录方式",
     "socialErrorProviderDisabled": "该第三方登录方式未启用",
     "socialErrorInvalidRequest": "第三方登录请求无效",
@@ -80,10 +79,7 @@
     "socialErrorAccountUnavailable": "该账户当前不可用",
     "socialErrorServerError": "登录失败，请稍后再试",
     "socialErrorAlreadyLinked": "该第三方账号已绑定其他账户",
-    "socialErrorGeneric": "登录失败，请稍后再试",
-    "signedInTitle": "已登录",
-    "signedInHint": "当前账户：{username}",
-    "backHome": "返回首页"
+    "socialErrorGeneric": "登录失败，请稍后再试"
   },
   "api": {
     "working": "处理中…",
@@ -95,6 +91,18 @@
     "turnstileUnavailable": "人机验证暂不可用，请稍后再试",
     "emailTaken": "该邮箱已被注册",
     "usernameTaken": "该用户名已被占用"
+  },
+  "account": {
+    "eyebrow": "账户",
+    "title": "账户概览",
+    "subtitle": "管理你的身份与当前会话",
+    "memberSince": "注册时间",
+    "emailStatus": "邮箱状态",
+    "emailVerified": "已验证",
+    "emailUnverified": "未验证",
+    "avatarAlt": "{username} 的头像",
+    "logout": "退出登录",
+    "logoutFailed": "退出失败，请稍后再试"
   },
   "register": {
     "title": "创建账户",

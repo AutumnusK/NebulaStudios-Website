@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n, useRoute, useRouter, useRuntimeConfig, useSeoMeta } from '#imports'
+import { useLoginRedirect } from '~/composables/useLoginRedirect'
 import { parseSocialCallback, socialErrorKey } from '~/composables/useSignIn/social'
 import { useSignIn } from '~/composables/useSignIn'
 
@@ -26,19 +27,22 @@ const {
 } = useSignIn()
 
 // 回调参数只在进入页面时读一次：随后从地址栏移除，避免挑战令牌留在历史记录里
-const socialSignedIn = ref(false)
 const socialErrorSlug = ref('')
 const callback = parseSocialCallback(route.query)
-if (callback?.kind === 'ok') socialSignedIn.value = true
-else if (callback?.kind === 'error') socialErrorSlug.value = callback.slug
+if (callback?.kind === 'error') socialErrorSlug.value = callback.slug
 else if (callback?.kind === 'totp') startTotpChallenge(callback.challengeToken)
 
-const socialNotice = computed(() => (socialSignedIn.value ? t('login.socialSignedIn') : ''))
+const { complete, completeFromCookie } = useLoginRedirect()
 const socialError = computed(() =>
   socialErrorSlug.value ? t(socialErrorKey(socialErrorSlug.value)) : '',
 )
 
-onMounted(() => {
+watch(signedInUser, (user) => { if (user) complete(user) })
+
+onMounted(async () => {
+  if (callback?.kind === 'ok' && !(await completeFromCookie())) {
+    socialErrorSlug.value = 'server_error'
+  }
   if (!('social' in route.query || 'social_error' in route.query || 'challenge_token' in route.query)) {
     return
   }
@@ -55,16 +59,12 @@ useSeoMeta({ title: () => t('login.title') })
 
 <template>
   <main>
-    <AuthPanel v-if="signedInUser" :title="t('login.signedInTitle')" :subtitle="t('login.signedInHint', { username: signedInUser.username })">
-      <BaseButton to="/">{{ t('login.backHome') }}</BaseButton>
-    </AuthPanel>
     <AuthPanel
-      v-else-if="step === 'credentials'"
+      v-if="step === 'credentials'"
       num="01"
       :title="t('login.title')"
       :subtitle="t('login.subtitle')"
     >
-      <p v-if="socialNotice" class="notice" role="status">{{ socialNotice }}</p>
       <p v-if="socialError" class="form-error" role="alert">{{ socialError }}</p>
       <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
       <form class="stack" novalidate @submit.prevent="submitCredentials">
@@ -147,16 +147,10 @@ useSeoMeta({ title: () => t('login.title') })
   display: grid;
   gap: var(--space-4);
 }
-.notice,
 .form-error {
   margin-bottom: var(--space-4);
   font-size: var(--text-xs);
   letter-spacing: var(--track-label);
-}
-.notice {
-  color: var(--success);
-}
-.form-error {
   color: var(--error);
 }
 .quiet {
