@@ -150,10 +150,7 @@ const numeric = computed(() => props.type === 'number' || props.inputmode === 'n
 .base-field__input:not(:placeholder-shown) + .base-field__label {
   top: 0;
   transform: none;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
   color: var(--fg-muted);
 }
 
