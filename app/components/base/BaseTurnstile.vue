@@ -6,6 +6,8 @@ import { onMounted, ref } from 'vue'
 interface TurnstileApi {
   render: (container: HTMLElement, options: {
     sitekey: string
+    theme: 'dark' | 'light' | 'auto'
+    size: 'normal' | 'compact' | 'flexible'
     callback: (token: string) => void
     'expired-callback': () => void
     'error-callback': () => void
@@ -43,6 +45,9 @@ onMounted(async () => {
   if (!turnstile || !container.value) return
   turnstile.render(container.value, {
     sitekey: props.siteKey,
+    // 站点只有深色主题；flexible 让卡片跟随容器宽度，调用处不再单独设宽
+    theme: 'dark',
+    size: 'flexible',
     callback: (value) => { token.value = value },
     'expired-callback': () => { token.value = '' },
     'error-callback': () => { token.value = '' },
@@ -56,6 +61,7 @@ onMounted(async () => {
 
 <style scoped>
 .base-turnstile {
+  width: 100%;
   min-height: 65px;
 }
 </style>
