@@ -96,6 +96,10 @@ const numeric = computed(() => props.type === 'number' || props.inputmode === 'n
 }
 
 .base-field__control {
+  /* 输入框内容区中心：上内边距 + 剩余内容高度的一半 */
+  --field-label-rest: calc(
+    var(--space-5) + (var(--target-comfort) - var(--space-5) - var(--space-1)) / 2
+  );
   position: relative;
   display: flex;
   align-items: center;
@@ -111,6 +115,7 @@ const numeric = computed(() => props.type === 'number' || props.inputmode === 'n
   font-family: var(--font-sans);
   font-weight: 400;
   font-size: var(--text-md);
+  line-height: var(--lh-control);
   color: var(--fg);
   transition: border-color var(--dur-ui) var(--ease-standard);
 }
@@ -132,25 +137,23 @@ const numeric = computed(() => props.type === 'number' || props.inputmode === 'n
 .base-field__label {
   position: absolute;
   inset-inline-start: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  /* 静止时与输入文字共享同一行高与中心线；上浮只做 transform，避免 top 与字号双动 */
+  top: var(--field-label-rest);
+  transform: translateY(calc(var(--lh-control) * -0.5em));
+  transform-origin: left top;
   font-family: var(--font-sans);
   font-size: var(--text-md);
+  line-height: var(--lh-control);
   letter-spacing: var(--track-body);
   color: var(--fg-faint);
   pointer-events: none;
   transition:
-    top var(--dur-ui) var(--ease-standard),
     transform var(--dur-ui) var(--ease-standard),
-    font-size var(--dur-ui) var(--ease-standard),
-    letter-spacing var(--dur-ui) var(--ease-standard),
     color var(--dur-ui) var(--ease-standard);
 }
 .base-field__input:focus + .base-field__label,
 .base-field__input:not(:placeholder-shown) + .base-field__label {
-  top: 0;
-  transform: none;
-  font-size: var(--text-xs);
+  transform: translateY(calc(0px - var(--field-label-rest))) scale(0.75);
   color: var(--fg-muted);
 }
 
