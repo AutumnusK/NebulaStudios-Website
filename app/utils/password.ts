@@ -16,15 +16,37 @@ const PASSWORD_MIN_LENGTH = 16
 const PASSWORD_MAX_LENGTH = 64
 const ASCII_PUNCTUATION = /[\u0021-\u002f\u003a-\u0040\u005b-\u0060\u007b-\u007e]/
 
+/** 口令各要求项的独立判定；大小写分列，合并展示由调用方决定。 */
+export interface PasswordChecks {
+  length: boolean
+  digit: boolean
+  lowercase: boolean
+  uppercase: boolean
+  special: boolean
+}
+
+/** 逐项判定口令要求，供要求清单与整体校验共用同一规则。 */
+export function passwordChecks(password: string): PasswordChecks {
+  const length = [...password].length
+  return {
+    length: length >= PASSWORD_MIN_LENGTH && length <= PASSWORD_MAX_LENGTH,
+    digit: /\d/.test(password),
+    lowercase: /[a-z]/.test(password),
+    uppercase: /[A-Z]/.test(password),
+    special: ASCII_PUNCTUATION.test(password),
+  }
+}
+
 /** 返回第一个不满足项；合规返回 `null`。 */
 export function checkPassword(password: string): PasswordIssue | null {
-  const length = [...password].length
-  if (length < PASSWORD_MIN_LENGTH) return 'passwordTooShort'
-  if (length > PASSWORD_MAX_LENGTH) return 'passwordTooLong'
-  if (!/\d/.test(password)) return 'passwordMissingDigit'
-  if (!/[a-z]/.test(password)) return 'passwordMissingLowercase'
-  if (!/[A-Z]/.test(password)) return 'passwordMissingUppercase'
-  if (!ASCII_PUNCTUATION.test(password)) return 'passwordMissingSpecial'
+  const checks = passwordChecks(password)
+  if (!checks.length) {
+    return [...password].length < PASSWORD_MIN_LENGTH ? 'passwordTooShort' : 'passwordTooLong'
+  }
+  if (!checks.digit) return 'passwordMissingDigit'
+  if (!checks.lowercase) return 'passwordMissingLowercase'
+  if (!checks.uppercase) return 'passwordMissingUppercase'
+  if (!checks.special) return 'passwordMissingSpecial'
   return null
 }
 

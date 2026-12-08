@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkCredentials, isCompleteTotpInput } from '~/composables/useSignIn/validation'
 import { checkSignUp } from '~/composables/useSignUp/validation'
-import { checkPassword } from '~/utils/password'
+import { checkPassword, passwordChecks } from '~/utils/password'
 
 describe('checkCredentials', () => {
   it('标识为空时报标识缺项，不连带报密码', () => {
@@ -56,6 +56,26 @@ describe('checkPassword', () => {
     expect(checkPassword('NEBULA!SECURE2026')).toBe('passwordMissingLowercase')
     expect(checkPassword('nebula!secure2026')).toBe('passwordMissingUppercase')
     expect(checkPassword('NebulaSecure2026X')).toBe('passwordMissingSpecial')
+  })
+})
+
+describe('passwordChecks', () => {
+  it('逐项独立判定，单项缺失不连带其他项', () => {
+    expect(passwordChecks('Nebula!Secure2026')).toEqual({
+      length: true,
+      digit: true,
+      lowercase: true,
+      uppercase: true,
+      special: true,
+    })
+    expect(passwordChecks('nebula!secure2026')).toMatchObject({ lowercase: true, uppercase: false })
+    expect(passwordChecks('Abcdefgh')).toMatchObject({ length: false, digit: false, special: false })
+  })
+
+  it('长度按 16–64 个字符判定', () => {
+    expect(passwordChecks('Abcdefgh12345!xy').length).toBe(true)
+    expect(passwordChecks('Abcdefgh12345!x').length).toBe(false)
+    expect(passwordChecks(`${'Abcdefgh12345!xy'.repeat(4)}A`).length).toBe(false)
   })
 })
 

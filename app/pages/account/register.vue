@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useI18n, useSeoMeta } from '#imports'
 import { useSignUp } from '~/composables/useSignUp'
 import { useTurnstile } from '~/composables/useTurnstile'
@@ -24,14 +25,24 @@ const {
   verifyCode,
 } = useSignUp()
 const { enabled, reset, siteKey, token, version } = useTurnstile()
+const resendVisible = ref(false)
 
 async function onSubmit() {
+  resendVisible.value = false
   await submit(token.value)
   reset()
 }
 
 async function onResend() {
-  await resend(token.value)
+  if (enabled.value) resendVisible.value = true
+  else await resend()
+}
+
+// 重发也要过 Turnstile；通过后自动发出，用户不必再点一次
+async function onResendToken(value: string) {
+  if (!resendVisible.value || !value) return
+  resendVisible.value = false
+  await resend(value)
   reset()
 }
 
@@ -83,7 +94,7 @@ useSeoMeta({ title: () => t('register.title') })
           :error="passwordError"
           required
         />
-        <p class="hint">{{ t('password.hint') }}</p>
+        <BasePasswordRequirements :password="password" />
         <p v-if="formErrorText" class="form-error" role="alert">{{ formErrorText }}</p>
         <BaseTurnstile
           v-if="enabled"
@@ -119,16 +130,16 @@ useSeoMeta({ title: () => t('register.title') })
           :error="codeError"
           required
         />
-        <BaseTurnstile
-          v-if="enabled"
-          :key="version"
-          v-model="token"
-          :site-key="siteKey"
-        />
         <BaseButton type="submit" :disabled="pending">
           {{ pending ? t('api.working') : t('register.verifySubmit') }}
         </BaseButton>
       </form>
+      <BaseTurnstile
+        v-if="resendVisible"
+        :key="version"
+        :site-key="siteKey"
+        @update:model-value="onResendToken"
+      />
       <div class="foot">
         <button
           class="quiet"
@@ -150,12 +161,6 @@ useSeoMeta({ title: () => t('register.title') })
 .stack {
   display: grid;
   gap: var(--space-4);
-}
-.hint {
-  margin-top: calc(var(--space-2) * -1);
-  font-size: var(--text-xs);
-  letter-spacing: var(--track-label);
-  color: var(--fg-faint);
 }
 .notice,
 .form-error {

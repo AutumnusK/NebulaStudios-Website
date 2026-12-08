@@ -131,7 +131,10 @@
     "verifiedHint": "账户已创建，现在可以登录了"
   },
   "password": {
-    "hint": "16–64 个字符，含大写、小写、数字与标点",
+    "reqLength": "16–64 个字符",
+    "reqDigit": "包含数字",
+    "reqCase": "包含大小写",
+    "reqSpecial": "包含标点",
     "tooShort": "密码至少 16 个字符",
     "tooLong": "密码最多 64 个字符",
     "missingDigit": "密码需包含数字",

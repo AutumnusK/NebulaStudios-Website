@@ -114,7 +114,7 @@ useSeoMeta({ title: () => t('forgot.title') })
           :error="passwordError"
           required
         />
-        <p class="hint">{{ t('password.hint') }}</p>
+        <BasePasswordRequirements :password="password" />
         <BaseButton type="submit" :disabled="pending">
           {{ pending ? t('api.working') : t('forgot.submit') }}
         </BaseButton>

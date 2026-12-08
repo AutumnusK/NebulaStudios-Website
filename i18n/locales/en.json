@@ -131,7 +131,10 @@
     "verifiedHint": "Your account is ready. You can sign in now."
   },
   "password": {
-    "hint": "16–64 characters with upper case, lower case, a number and a symbol",
+    "reqLength": "16–64 characters",
+    "reqDigit": "A number",
+    "reqCase": "Upper and lower case",
+    "reqSpecial": "A symbol",
     "tooShort": "Use at least 16 characters",
     "tooLong": "Use at most 64 characters",
     "missingDigit": "Add a number",
