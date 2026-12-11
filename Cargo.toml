@@ -46,7 +46,7 @@ ed25519-dalek = { version = "3.0.0", features = ["pkcs8", "pem"] }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 idna = "1.1.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
-lettre = { version = "0.11.24", default-features = false, features = [
+lettre = { version = "0.11.26", default-features = false, features = [
   "aws-lc-rs",
   "builder",
   "smtp-transport",
@@ -56,7 +56,7 @@ lettre = { version = "0.11.24", default-features = false, features = [
 metrics = "0.24.6"
 rand = "0.10.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "form"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.154"
 serde_urlencoded = "0.7.1"
 sha2 = "0.11.1"
