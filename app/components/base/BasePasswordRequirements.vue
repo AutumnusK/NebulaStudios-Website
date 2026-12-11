@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 口令要求清单：满足项变绿并显示对勾，颜色不是唯一提示（WCAG 1.4.1）。
+// 口令要求清单：满足项由灰变绿。
 import { computed } from 'vue'
 import { useI18n } from '#imports'
 import { passwordChecks } from '~/utils/password'
@@ -23,7 +23,6 @@ const items = computed(() => [
       class="base-password-requirements__item"
       :class="{ 'is-met': item.met }"
     >
-      <span class="base-password-requirements__mark" aria-hidden="true">{{ item.met ? '✓' : '·' }}</span>
       {{ item.label }}
     </li>
   </ul>
@@ -40,8 +39,6 @@ const items = computed(() => [
 }
 
 .base-password-requirements__item {
-  display: inline-flex;
-  gap: var(--space-1);
   font-size: var(--text-xs);
   letter-spacing: var(--track-label);
   color: var(--fg-faint);
@@ -50,10 +47,5 @@ const items = computed(() => [
 
 .base-password-requirements__item.is-met {
   color: var(--success);
-}
-
-.base-password-requirements__mark {
-  width: 1em;
-  text-align: center;
 }
 </style>
